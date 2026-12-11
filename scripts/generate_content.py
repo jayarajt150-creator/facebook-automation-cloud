@@ -2829,7 +2829,7 @@ def fetch_instagram_history(
     timeout: int = 15,
 ) -> list[dict[str, Any]]:
     """Fetch content_history.json from the Instagram automation repository."""
-    target_repo = (repo or os.getenv("INSTAGRAM_SOURCE_REPO", INSTAGRAM_SOURCE_REPO)).strip()
+    target_repo = (repo or os.getenv("INSTAGRAM_SOURCE_REPO") or INSTAGRAM_SOURCE_REPO).strip()
     if not target_repo or "/" not in target_repo:
         return []
     url = f"https://raw.githubusercontent.com/{target_repo}/main/data/publishing/content_history.json"
@@ -2840,8 +2840,11 @@ def fetch_instagram_history(
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = json.loads(resp.read().decode("utf-8"))
-        return _normalize_history_list(raw)
-    except Exception:
+        items = _normalize_history_list(raw)
+        print(f"Fetched {len(items)} Instagram history item(s) from {target_repo}.")
+        return items
+    except Exception as exc:
+        print(f"Warning: could not fetch Instagram history from {target_repo}: {exc}")
         return []
 
 

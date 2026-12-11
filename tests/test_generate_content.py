@@ -114,6 +114,27 @@ class TestGenerateContent(unittest.TestCase):
         )
         self.assertIsNone(picked_today)
 
+    def test_fetch_instagram_history_uses_default_when_env_empty(self) -> None:
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self) -> bytes:
+                return b'[{"topic_title": "Test IG Topic", "content_pillar": "AI FRONTIER"}]'
+
+        with (
+            patch.dict("os.environ", {"INSTAGRAM_SOURCE_REPO": ""}, clear=False),
+            patch("urllib.request.urlopen", return_value=_FakeResp()) as mock_open,
+        ):
+            items = gc.fetch_instagram_history()
+            mock_open.assert_called_once()
+            req_url = mock_open.call_args.args[0].full_url
+            self.assertIn(gc.INSTAGRAM_SOURCE_REPO, req_url)
+            self.assertEqual(items[0]["topic_title"], "Test IG Topic")
+
     def test_validate_content_rejects_slop_and_validates_cliches(self) -> None:
         slop = {
             "facebook": {
