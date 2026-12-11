@@ -21,6 +21,11 @@ data/publishing/media/*.png
 data/publishing/carousel/*.png
 data/publishing/poster/*.png
 
+# Dashboard build outputs
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

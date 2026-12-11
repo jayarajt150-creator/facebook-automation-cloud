@@ -104,6 +104,17 @@ Configure under **Settings → Secrets and variables → Actions**:
 2. **Test AI generation without posting:** Run with `dry_run=false`, `publish_to_facebook=false` and inspect the `generated-facebook-content` artifact (`latest_content.json` + `facebook_card.png`).
 3. **Publish one live test post:** Run with `dry_run=false`, `publish_to_facebook=true`.
 
+## Live Publishing Dashboard
+
+- **Live URL:** https://jayarajt150-creator.github.io/facebook-automation-cloud/
+- **Local development:**
+  ```bash
+  cd dashboard
+  npm install
+  npm run dev
+  ```
+- **Static export & deployment:** Automatically built and deployed to GitHub Pages via [deploy-dashboard.yml](.github/workflows/deploy-dashboard.yml) whenever `dashboard/**` changes on `main`.
+
 ## Resolving `in_progress` or `unknown` Ledger Entries
 
 If a network timeout leaves an attempt in `in_progress` or `unknown`, automatic retries are intentionally blocked to prevent duplicate posts:
