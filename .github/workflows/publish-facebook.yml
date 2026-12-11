@@ -1,9 +1,8 @@
 name: Publish Facebook Post
 
 on:
-  schedule:
-    # Daily at 5:00 PM India Standard Time (11:30 UTC)
-    - cron: '30 11 * * *'
+  # Daily 5:00 PM IST scheduling is driven externally via cron-job.org calling workflow_dispatch
+  # to avoid duplicate runs or delays from GitHub Actions' built-in cron scheduler.
   workflow_dispatch:
     inputs:
       dry_run:

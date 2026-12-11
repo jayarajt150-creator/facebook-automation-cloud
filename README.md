@@ -17,9 +17,26 @@ Automated daily Facebook Page publishing using **GitHub Actions**, **Google Gemi
 
 | Workflow | Schedule | Purpose |
 | --- | --- | --- |
-| `.github/workflows/publish-facebook.yml` | Daily at 5:00 PM IST (`30 11 * * *` UTC) | Generate copy + card and publish directly to your Facebook Page |
+| `.github/workflows/publish-facebook.yml` | Triggered via `cron-job.org` (`workflow_dispatch`, daily at 5:00 PM IST) | Generate copy + card and publish directly to your Facebook Page |
 | `.github/workflows/daily-summary.yml` | Daily at 9:00 PM IST (`30 15 * * *` UTC) | Post run summary to GitHub Step Summary & optional webhook |
 | `.github/workflows/tests.yml` | Push / PR to `main` | Run unit tests + offline `--dry-run` generation & validation smoke test |
+
+### `cron-job.org` Setup (Exact 5:00 PM IST Trigger)
+
+To trigger `publish-facebook.yml` reliably on the minute without GitHub Actions cron queue delays (or duplicate posts):
+
+- **URL:** `https://api.github.com/repos/jayarajt150-creator/facebook-automation-cloud/actions/workflows/publish-facebook.yml/dispatches`
+- **Request Method:** `POST`
+- **Schedule:** Daily at `17:00` (`Asia/Kolkata`)
+- **Headers:**
+  - `Accept`: `application/vnd.github+json`
+  - `Content-Type`: `application/json`
+  - `User-Agent`: `cron-job-org`
+  - `Authorization`: `Bearer <GITHUB_PAT>` *(requires `actions:write` or classic `repo` + `workflow` scopes)*
+- **Request Body:**
+  ```json
+  {"ref":"main","inputs":{"dry_run":false,"publish_to_facebook":true,"check_facebook_auth":false}}
+  ```
 
 ---
 
