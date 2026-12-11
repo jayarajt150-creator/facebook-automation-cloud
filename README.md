@@ -1,2 +1,96 @@
-# facebook-automation-cloud
-Automated daily Facebook Page publishing with Gemini AI, Pillow cards, and direct Meta Graph API (no Zapier)
+# Facebook Automation Cloud
+
+Automated daily Facebook Page publishing using **GitHub Actions**, **Google Gemini**, **Pillow** (`1080x1350` visual cards), and the **direct Meta Graph API** — with **zero Zapier** and **zero Cloudinary** middlemen.
+
+## Architecture
+
+1. **AI Content & Card Generation (`scripts/generate_content.py`):**
+   - Picks a content pillar and calls Gemini (`gemini-2.5-flash` with Google Search grounding and model fallbacks) while deduplicating against `data/publishing/content_history.json` and `data/publishing/publishing_ledger.json`.
+   - Generates Facebook-native post copy (`hook`, `body`, `cta`, `hashtags`) and a `1080x1350` PNG visual card saved to `data/publishing/media/facebook_card.png` (using optional Gemini image generation, stock photography, or a built-in dark editorial gradient).
+2. **Direct Meta Graph API Publishing (`scripts/facebook_graph.py` + `scripts/publish_facebook.py`):**
+   - Uploads the PNG directly via `multipart/form-data` to `POST https://graph.facebook.com/v22.0/{FB_PAGE_ID}/photos` with `Authorization: Bearer <FB_PAGE_ACCESS_TOKEN>`.
+   - Runs a pre-flight `verify_page_access()` check before claiming the ledger, so bad credentials never leave stuck claims.
+3. **Duplicate-Publishing Protection (`scripts/publishing_ledger.py`):**
+   - Computes a SHA-256 fingerprint of the post copy, claims `in_progress` in `data/publishing/publishing_ledger.json`, commits and pushes the checkpoint to `main`, calls Meta Graph API, and records `submitted` (with `post_id` and permalink), `failed` (definite 4xx client/auth rejection), or `unknown` (network/5xx error requiring manual check).
+
+## Scheduled Workflows
+
+| Workflow | Schedule | Purpose |
+| --- | --- | --- |
+| `.github/workflows/publish-facebook.yml` | Daily at 5:00 PM IST (`30 11 * * *` UTC) | Generate copy + card and publish directly to your Facebook Page |
+| `.github/workflows/daily-summary.yml` | Daily at 9:00 PM IST (`30 15 * * *` UTC) | Post run summary to GitHub Step Summary & optional webhook |
+| `.github/workflows/tests.yml` | Push / PR to `main` | Run unit tests + offline `--dry-run` generation & validation smoke test |
+
+---
+
+## Meta Graph API Setup Guide (No Zapier)
+
+1. **Create a Meta App:**
+   - Go to [Meta for Developers](https://developers.facebook.com/apps/) → **Create App** → choose **Business** (or **Other → Business**).
+   - Add **Facebook Login for Business** (or use **Tools → Graph API Explorer** for initial token generation).
+2. **Grant Page Permissions:**
+   - Request / authorize:
+     - `pages_manage_posts`
+     - `pages_read_engagement`
+   - Select the specific **Facebook Page** you want to automate.
+3. **Get a Long-Lived (Non-Expiring) Page Access Token:**
+   - **Option A — Token Exchange Helper (`scripts/exchange_fb_token.py`):**
+     ```bash
+     export FB_APP_ID="your_app_id"
+     export FB_APP_SECRET="your_app_secret"
+     export FB_SHORT_LIVED_USER_TOKEN="your_graph_explorer_user_token"
+     python scripts/exchange_fb_token.py --exchange --show-token
+     ```
+     This exchanges your short-lived User Token for a 60-day User Token and calls `/me/accounts`, which returns **non-expiring Page Access Tokens** and your numeric `FB_PAGE_ID`.
+   - **Option B — Business Manager System User (recommended for production):**
+     - In Meta Business Suite → **Business Settings → Users → System Users**, create an Admin/Employee System User, assign your Facebook Page with **Create Content** access, and generate a never-expiring token with `pages_manage_posts` and `pages_read_engagement`.
+
+---
+
+## GitHub Secrets & Variables
+
+Configure under **Settings → Secrets and variables → Actions**:
+
+### Required Secrets
+| Name | Description |
+| --- | --- |
+| `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio |
+| `FB_PAGE_ID` | Numeric Facebook Page ID (5–30 digits, e.g., `102345678901234`) |
+| `FB_PAGE_ACCESS_TOKEN` | Long-lived / System User Page Access Token (`pages_manage_posts`, `pages_read_engagement`) |
+
+### Optional Secrets
+| Name | Description |
+| --- | --- |
+| `FB_APP_ID` | Meta App ID (enables `/debug_token` expiry & scope checks in `--check-auth`) |
+| `FB_APP_SECRET` | Meta App Secret (paired with `FB_APP_ID` for `--check-auth`) |
+| `PEXELS_API_KEY` | Optional Pexels API key for card background photos |
+| `UNSPLASH_ACCESS_KEY` | Optional Unsplash API key for card background photos |
+| `PIXABAY_API_KEY` | Optional Pixabay API key for card background photos |
+| `PUBLISHING_ALERT_WEBHOOK_URL` | Optional Slack / Discord / HTTPS webhook URL for failure alerts & daily summaries |
+
+### Optional Repository Variables
+| Name | Default | Description |
+| --- | --- | --- |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Primary Gemini model |
+| `GEMINI_FALLBACK_MODELS` | `gemini-2.5-flash-lite,gemini-2.0-flash` | Comma-separated fallback models |
+| `GEMINI_IMAGE_MODEL` | *(unset)* | Optional Gemini image generation model for card backgrounds |
+| `FB_GRAPH_API_VERSION` | `v22.0` | Meta Graph API version |
+| `POSTER_BRAND_TEXT` | *(unset)* | Footer label rendered on the bottom of each `1080x1350` card |
+| `CONTENT_PILLARS_JSON` | *(built-in pillars)* | JSON array of custom content pillar strings |
+
+---
+
+## Testing Safely Before Going Live
+
+1. **Check authentication only:** Run **Actions → Publish Facebook Post → Run workflow** with `check_facebook_auth=true`, `dry_run=true`, `publish_to_facebook=false`.
+2. **Test AI generation without posting:** Run with `dry_run=false`, `publish_to_facebook=false` and inspect the `generated-facebook-content` artifact (`latest_content.json` + `facebook_card.png`).
+3. **Publish one live test post:** Run with `dry_run=false`, `publish_to_facebook=true`.
+
+## Resolving `in_progress` or `unknown` Ledger Entries
+
+If a network timeout leaves an attempt in `in_progress` or `unknown`, automatic retries are intentionally blocked to prevent duplicate posts:
+
+1. Check your Facebook Page and the GitHub Actions log.
+2. Open `data/publishing/publishing_ledger.json` on `main`.
+3. If the post is live on your Page, change `status` to `succeeded` (and fill in `external_id` if known). If confirmed not posted, change `status` to `failed` to allow a retry.
+4. Commit the update to `main`.

@@ -1,0 +1,139 @@
+name: Publish Facebook Post
+
+on:
+  schedule:
+    # Daily at 5:00 PM India Standard Time (11:30 UTC)
+    - cron: '30 11 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Generate offline sample content without calling Gemini or Facebook
+        required: false
+        type: boolean
+        default: true
+      publish_to_facebook:
+        description: Publish directly to Facebook Page via Meta Graph API (only when dry_run is false)
+        required: false
+        type: boolean
+        default: false
+      check_facebook_auth:
+        description: Verify FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN via Meta Graph API
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: facebook-publishing-main
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: scripts
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      - name: Check Facebook Page authentication
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.check_facebook_auth }}
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_GRAPH_API_VERSION: ${{ vars.FB_GRAPH_API_VERSION }}
+          FB_APP_ID: ${{ secrets.FB_APP_ID }}
+          FB_APP_SECRET: ${{ secrets.FB_APP_SECRET }}
+        run: python scripts/publish_facebook.py --check-auth
+
+      - name: Generate Facebook post copy and 1080x1350 visual card
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
+          GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          POSTER_BRAND_TEXT: ${{ vars.POSTER_BRAND_TEXT }}
+          CONTENT_PILLARS_JSON: ${{ vars.CONTENT_PILLARS_JSON }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            python scripts/generate_content.py
+          elif [ "$DRY_RUN_INPUT" = "true" ]; then
+            python scripts/generate_content.py --dry-run
+          else
+            python scripts/generate_content.py
+          fi
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Validate Facebook payload without publishing
+        if: ${{ github.event_name == 'workflow_dispatch' && (!inputs.publish_to_facebook || inputs.dry_run) }}
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+        run: python scripts/publish_facebook.py --dry-run
+
+      - name: Publish directly to Facebook Page via Meta Graph API
+        if: ${{ github.event_name == 'schedule' || (inputs.publish_to_facebook && !inputs.dry_run) }}
+        env:
+          ALLOW_FACEBOOK_PUBLISHING: "YES"
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_GRAPH_API_VERSION: ${{ vars.FB_GRAPH_API_VERSION }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/publish_facebook.py --publish
+
+      - name: Add publishing status to workflow summary
+        if: ${{ always() && (github.event_name == 'schedule' || inputs.publish_to_facebook) }}
+        env:
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/publishing_notifications.py --run-summary
+
+      - name: Send failure alert
+        if: ${{ failure() && (github.event_name == 'schedule' || inputs.publish_to_facebook) }}
+        continue-on-error: true
+        env:
+          PUBLISHING_ALERT_WEBHOOK_URL: ${{ secrets.PUBLISHING_ALERT_WEBHOOK_URL }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/publishing_notifications.py --failure-alert
+
+      - name: Upload generated Facebook content and visual card artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-facebook-content
+          path: data/publishing/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Save generated topic to content history
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run && !inputs.publish_to_facebook }}
+        run: |
+          if git diff --quiet -- data/publishing/content_history.json; then
+            echo "No content_history.json changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/publishing/content_history.json
+          git commit -m "Record generated topic in content history [skip ci]"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
