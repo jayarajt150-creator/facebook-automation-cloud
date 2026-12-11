@@ -98,7 +98,7 @@ class TestGenerateContent(unittest.TestCase):
         picked_url_skip = gc.pick_unposted_instagram_entry(
             ig_history,
             fb_used_titles,
-            {"https://www.theverge.com/news/reflex-2"},
+            {gc._normalize_url("https://www.theverge.com/news/reflex-2")},
             now_utc=now_utc,
             max_age_hours=36,
         )
