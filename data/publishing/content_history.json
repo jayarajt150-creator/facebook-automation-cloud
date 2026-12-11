@@ -1,10 +1,19 @@
-{
-  "version": 1,
-  "topics": [
-    {
-      "title": "Turn Gemini into your ultimate 2024 deep-research assistant",
-      "pillar": "AI FRONTIER",
-      "generated_at": "2026-12-11T11:45:28.614645+00:00"
-    }
-  ]
-}
+[
+  {
+    "title": "Turn Gemini into your ultimate 2024 deep-research assistant",
+    "pillar": "AI FRONTIER",
+    "generated_at": "2026-12-11T11:45:28.614645+00:00",
+    "topic_title": "Turn Gemini into your ultimate 2024 deep-research assistant",
+    "content_pillar": "AI FRONTIER"
+  },
+  {
+    "generated_at": "2026-12-11T11:53:44.441908+00:00",
+    "topic_title": "The Smart Garage Door Revolt That Broke Chamberlain's AI Ambitions",
+    "content_pillar": "BRAND CHAOS",
+    "theme": "electric_sky",
+    "status": "generated_not_published",
+    "source_urls": [
+      "https://www.theverge.com/ai-artificial-intelligence/1054318/chamberlain-myq-tos-jan-6-dec-10-revisions-opt-in-ai-training-intellectual-property"
+    ]
+  }
+]
