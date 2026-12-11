@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-11T12:00:21.772591+00:00",
+  "updated_at": "2026-12-11T12:00:31.639323+00:00",
   "items": {
     "cfc5ecfc837f7e885bc65373a4c3e69fc08198a635cfe578b5d757cb3442c2d8": {
       "content_fingerprint": "cfc5ecfc837f7e885bc65373a4c3e69fc08198a635cfe578b5d757cb3442c2d8",
@@ -25,11 +25,14 @@
       "generated_at": "2026-12-11T12:00:18.634854+00:00",
       "platforms": {
         "facebook": {
-          "status": "in_progress",
+          "status": "submitted",
           "attempts": 1,
           "claimed_at": "2026-12-11T12:00:21.772536+00:00",
-          "updated_at": "2026-12-11T12:00:21.772536+00:00",
-          "run_url": "https://github.com/jayarajt150-creator/facebook-automation-cloud/actions/runs/48778054452"
+          "updated_at": "2026-12-11T12:00:31.639248+00:00",
+          "run_url": "https://github.com/jayarajt150-creator/facebook-automation-cloud/actions/runs/48778054452",
+          "external_id": "967251419812491_122130745695282216",
+          "photo_id": "122130745527282216",
+          "permalink": "https://www.facebook.com/967251419812491/posts/122130745695282216"
         }
       }
     }
