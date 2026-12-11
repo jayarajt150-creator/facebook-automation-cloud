@@ -36,6 +36,8 @@ CARD_PATH = MEDIA_DIR / "facebook_card.png"
 WIDTH, HEIGHT = 1080, 1350
 MAX_HISTORY_TOPICS = 200
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-2.5-flash"
 USER_AGENT = "facebook-automation-cloud/1.0"
 
 DEFAULT_CONTENT_PILLARS = [
@@ -232,7 +234,7 @@ def _call_gemini_generate(
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {
             "temperature": 0.85,
-            "maxOutputTokens": 1200,
+            "maxOutputTokens": 4096,
         },
     }
     if use_search_grounding:
@@ -257,12 +259,69 @@ def _call_gemini_generate(
     return response.json()
 
 
+def discover_gemini_flash_models(
+    api_key: str,
+    *,
+    timeout: int = 20,
+    session: requests.Session | None = None,
+) -> list[str]:
+    """Query Gemini /v1beta/models to discover currently available Flash models."""
+    excluded_tokens = ("embedding", "tts", "image", "audio", "live")
+    sess = session or requests.Session()
+    try:
+        response = sess.get(
+            GEMINI_API_BASE,
+            headers={
+                "x-goog-api-key": api_key,
+                "User-Agent": USER_AGENT,
+            },
+            timeout=timeout,
+        )
+        if not response.ok:
+            return []
+        payload = response.json()
+    except Exception:
+        return []
+
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        return []
+
+    candidates: list[tuple[tuple[int, ...], int, str]] = []
+    for entry in models:
+        if not isinstance(entry, dict):
+            continue
+        methods = entry.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        raw_name = str(entry.get("name") or "").strip()
+        short_name = raw_name[7:] if raw_name.startswith("models/") else raw_name
+        lower = short_name.lower()
+        if not lower.startswith("gemini-") or "flash" not in lower:
+            continue
+        if any(tok in lower for tok in excluded_tokens):
+            continue
+
+        version_match = re.match(r"^gemini-(\d+)(?:\.(\d+))?", lower)
+        ver_tuple = (
+            (int(version_match.group(1)), int(version_match.group(2) or 0))
+            if version_match
+            else (0, 0)
+        )
+        # Prefer standard flash before lite/exp variants at the same version
+        is_non_lite = 1 if ("lite" not in lower and "exp" not in lower) else 0
+        candidates.append((ver_tuple, is_non_lite, short_name))
+
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return [item[2] for item in candidates[:4]]
+
+
 def generate_post_with_gemini(
     api_key: str,
     pillar: str,
     excluded_titles: set[str],
     *,
-    primary_model: str = "gemini-2.5-flash",
+    primary_model: str = DEFAULT_GEMINI_MODEL,
     fallback_models: list[str] | None = None,
     session: requests.Session | None = None,
 ) -> dict[str, Any]:
@@ -296,13 +355,16 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 }}
 """
 
-    last_error: Exception | None = None
-    for model in models:
+    errors: list[str] = []
+    tried_models: set[str] = set()
+
+    def _try_model(model_name: str) -> dict[str, Any] | None:
+        tried_models.add(model_name)
         for grounded in (True, False):
             try:
                 payload = _call_gemini_generate(
                     api_key,
-                    model,
+                    model_name,
                     prompt,
                     use_search_grounding=grounded,
                     session=session,
@@ -315,16 +377,29 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
                 if " ".join(topic_title.lower().split()) in excluded_titles:
                     raise ValueError(f"Gemini repeated an excluded topic: {topic_title}")
 
-                parsed["_model_used"] = model
+                parsed["_model_used"] = model_name
                 parsed["_grounded"] = grounded
                 parsed["_source_urls"] = source_urls
                 return parsed
             except Exception as exc:
-                last_error = exc
-                continue
+                safe_msg = redact_secret(str(exc), api_key)
+                errors.append(f"{model_name} (grounded={grounded}): {safe_msg}")
+        return None
+
+    for model in models:
+        result = _try_model(model)
+        if result is not None:
+            return result
+
+    if any("HTTP 404" in err for err in errors):
+        for discovered in discover_gemini_flash_models(api_key, session=session):
+            if discovered not in tried_models:
+                result = _try_model(discovered)
+                if result is not None:
+                    return result
 
     raise RuntimeError(
-        f"All Gemini generation attempts failed: {redact_secret(str(last_error), api_key)}"
+        "All Gemini generation attempts failed: " + " || ".join(errors[-6:])
     )
 
 
@@ -667,10 +742,10 @@ def generate_content_package(
         api_key = _env("GEMINI_API_KEY")
         if not api_key:
             raise SystemExit("GEMINI_API_KEY is required unless --dry-run is specified.")
-        primary_model = _env("GEMINI_MODEL", "gemini-2.5-flash")
+        primary_model = _env("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
         fallbacks = [
             m.strip()
-            for m in _env("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash-lite,gemini-2.0-flash").split(",")
+            for m in _env("GEMINI_FALLBACK_MODELS", DEFAULT_GEMINI_FALLBACK_MODELS).split(",")
             if m.strip()
         ]
         draft = generate_post_with_gemini(

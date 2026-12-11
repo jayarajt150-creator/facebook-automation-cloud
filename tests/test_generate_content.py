@@ -95,9 +95,64 @@ class TestGenerateContent(unittest.TestCase):
                 "AIzaFakeKey123456",
                 "AI TOOLBOX: Tools",
                 {"already covered"},
-                primary_model="gemini-2.5-flash",
-                fallback_models=["gemini-2.0-flash"],
+                primary_model="gemini-3.8-flash",
+                fallback_models=["gemini-3.5-flash-lite"],
             )
             self.assertEqual(mock_call.call_count, 2)
             self.assertEqual(result["topic_title"], "Fresh Fallback Topic")
             self.assertFalse(result["_grounded"])
+
+    def test_generate_post_with_gemini_discovers_models_on_404(self) -> None:
+        good_payload = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "topic_title": "Discovered Model Topic",
+                                        "pillar_badge": "AI FRONTIER",
+                                        "card_headline": "Discovered Headline",
+                                        "card_subtext": "Discovered subtext.",
+                                        "image_query": "neon tech",
+                                        "hook": "Opening hook.",
+                                        "body": "Helpful body.",
+                                        "cta": "Thoughts?",
+                                        "hashtags": ["AI", "Tech"],
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+
+        with (
+            patch.object(
+                gc,
+                "_call_gemini_generate",
+                side_effect=[
+                    RuntimeError("Gemini gemini-old failed (HTTP 404): not found"),
+                    RuntimeError("Gemini gemini-old failed (HTTP 404): not found"),
+                    good_payload,
+                ],
+            ) as mock_call,
+            patch.object(
+                gc,
+                "discover_gemini_flash_models",
+                return_value=["gemini-3.8-flash"],
+            ) as mock_discover,
+        ):
+            result = gc.generate_post_with_gemini(
+                "AIzaFakeKey123456",
+                "AI FRONTIER: News",
+                set(),
+                primary_model="gemini-old",
+                fallback_models=[],
+            )
+            mock_discover.assert_called_once()
+            self.assertEqual(mock_call.call_count, 3)
+            self.assertEqual(result["_model_used"], "gemini-3.8-flash")
+            self.assertEqual(result["topic_title"], "Discovered Model Topic")

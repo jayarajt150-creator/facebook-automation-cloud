@@ -88,8 +88,8 @@ Configure under **Settings → Secrets and variables → Actions**:
 ### Optional Repository Variables
 | Name | Default | Description |
 | --- | --- | --- |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Primary Gemini model |
-| `GEMINI_FALLBACK_MODELS` | `gemini-2.5-flash-lite,gemini-2.0-flash` | Comma-separated fallback models |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Primary Gemini model |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash-lite,gemini-2.5-flash` | Comma-separated fallback models |
 | `GEMINI_IMAGE_MODEL` | *(unset)* | Optional Gemini image generation model for card backgrounds |
 | `FB_GRAPH_API_VERSION` | `v22.0` | Meta Graph API version |
 | `POSTER_BRAND_TEXT` | *(unset)* | Footer label rendered on the bottom of each `1080x1350` card |
