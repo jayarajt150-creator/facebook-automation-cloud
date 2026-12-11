@@ -1,14 +1,15 @@
 # Facebook Automation Cloud
 
-Automated daily Facebook Page publishing using **GitHub Actions**, **Google Gemini**, **Pillow** (4-slide `1080x1350` Instagram-style editorial carousels), and the **direct Meta Graph API** — with **zero Zapier** and **zero Cloudinary** middlemen.
+Automated daily Facebook Page publishing using **GitHub Actions**, **Google Gemini**, **Pillow** (single `1080x1350` editorial posters), and the **direct Meta Graph API** — with **zero Zapier** and **zero Cloudinary** middlemen.
 
 ## Architecture
 
-1. **Instagram-Style Editorial Content & Carousel Generation (`scripts/generate_content.py`):**
-   - Fetches live tech/AI trend signals (RSS feeds + Hacker News), applies date-grounded Gemini prompts across prioritized pillars (`AI FRONTIER`, `AI TOOLBOX`, `TECH TIPS & TRICKS`, `TREND RADAR`, etc.), and deduplicates against `data/publishing/content_history.json` and `data/publishing/publishing_ledger.json`.
-   - Fetches real photography (Gemini image generation, Pexels, Unsplash, Pixabay, Wikipedia, Openverse, Wikimedia, plus brand logos and founder/CEO portrait staging) and renders a 4-slide `1080x1350` PNG carousel (`data/publishing/carousel/slide_01.png` .. `slide_04.png`).
-2. **Direct Meta Graph API Multi-Photo Publishing (`scripts/facebook_graph.py` + `scripts/publish_facebook.py`):**
-   - Uploads each slide as an unpublished photo (`POST https://graph.facebook.com/v22.0/{FB_PAGE_ID}/photos` with `published=false`), then publishes all 4 slides together as a single native Facebook Page post (`POST https://graph.facebook.com/v22.0/{FB_PAGE_ID}/feed` with `attached_media[...]`) using `Authorization: Bearer <FB_PAGE_ACCESS_TOKEN>`.
+1. **Single-Poster Editorial Content & Instagram Topic Sync (`scripts/generate_content.py`):**
+   - **On Sun, Tue, Thu (5:00 PM IST):** Mirrors the latest unposted topic from `jayarajt150-creator/social-media-automation-cloud` (`data/publishing/content_history.json`) so Facebook covers the exact same topic as Instagram — rendered as a **single `1080x1350` editorial poster** (no carousel).
+   - **On Mon, Wed, Fri, Sat (5:00 PM IST):** Fetches live tech/AI trend signals (RSS feeds + Hacker News), deduplicates against both Facebook and Instagram history, and auto-generates a fresh topic.
+   - Fetches real photography (Gemini image generation, Pexels, Unsplash, Pixabay, Wikipedia, Openverse, Wikimedia, plus brand logos and founder/CEO portrait staging) and renders `data/publishing/poster/facebook_poster.png` (`1080x1350`).
+2. **Direct Meta Graph API Publishing (`scripts/facebook_graph.py` + `scripts/publish_facebook.py`):**
+   - Uploads the single `1080x1350` PNG poster directly via `POST https://graph.facebook.com/v22.0/{FB_PAGE_ID}/photos` using `Authorization: Bearer <FB_PAGE_ACCESS_TOKEN>`.
    - Runs a pre-flight `verify_page_access()` check before claiming the ledger, so bad credentials never leave stuck claims.
 3. **Duplicate-Publishing Protection (`scripts/publishing_ledger.py`):**
    - Computes a SHA-256 fingerprint of the post copy, claims `in_progress` in `data/publishing/publishing_ledger.json`, commits and pushes the checkpoint to `main`, calls Meta Graph API, and records `submitted` (with `post_id` and permalink), `failed` (definite 4xx client/auth rejection), or `unknown` (network/5xx error requiring manual check).

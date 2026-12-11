@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -32,11 +32,23 @@ CONTENT_FILE = PUBLISHING_DIR / "latest_content.json"
 CONTENT_HISTORY_FILE = PUBLISHING_DIR / "content_history.json"
 LEDGER_FILE = PUBLISHING_DIR / "publishing_ledger.json"
 CAROUSEL_DIR = PUBLISHING_DIR / "carousel"
+POSTER_DIR = PUBLISHING_DIR / "poster"
+POSTER_PATH = POSTER_DIR / "facebook_poster.png"
 WIDTH, HEIGHT = 1080, 1350
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 PHOTO_USER_AGENT = "FacebookAutomation/2.0 (https://github.com/jayarajt150-creator/facebook-automation-cloud)"
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 DEFAULT_GEMINI_FALLBACK_MODELS = "gemini-3.5-flash-lite,gemini-3.5-flash"
+INSTAGRAM_SOURCE_REPO = "jayarajt150-creator/social-media-automation-cloud"
+INSTAGRAM_SYNC_DAYS_IST = {6, 1, 3}  # Python weekday(): Tue=1, Thu=3, Sun=6
+INSTAGRAM_SYNC_MAX_AGE_HOURS = 36
+INSTAGRAM_SYNC_WAIT_SECONDS = 240
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def ist_now() -> datetime:
+    """Return current time in India Standard Time (UTC+05:30)."""
+    return datetime.now(IST_TZ)
 
 CONTENT_PREFERENCES = [
     "AI FRONTIER: Claude, Anthropic, Claude Skills, OpenAI, ChatGPT, and Gemini — new releases, Claude Skills workflows, hidden ChatGPT/Gemini features, prompt engineering tricks, and real power-user setups",
@@ -932,41 +944,34 @@ def select_topic(
 
 def build_prompt(topic: dict, retry_reason: str | None = None) -> str:
     payload: dict[str, Any] = {
-        "task": "Turn this topic into a sharp, genuinely interesting, high-save LinkedIn post and 4-slide Instagram carousel.",
+        "task": "Turn this topic into a sharp, genuinely interesting, high-save single-poster Facebook post (NO carousel slides).",
         "source_topic": topic,
-        "audience": "curious, tech-savvy readers on Instagram and LinkedIn who save genuinely useful tools, clever tricks, real psychology insights, and fresh stories — and scroll past clickbait fluff",
+        "audience": "curious, tech-savvy readers on Facebook who save genuinely useful tools, clever tricks, real psychology insights, and fresh stories — and scroll past clickbait fluff",
         "content_preferences": CONTENT_PREFERENCES,
         "voice": "smart, sharp, natural, crisp, and subtly witty — like a top tech/AI/psychology creator talking to a smart friend; zero cringe jokes, zero BuzzFeed filler, zero corporate jargon",
         "requirements": [
             "WRITE WITH SUBSTANCE AND SHARP SPECIFICITY! Never use cringe AI clichés or filler like 'fever dream', 'absolute caveman', 'peak laziness', 'simulation is broken', 'final boss', 'aliens fly', 'game-changer', 'buckle up', 'mind-blowing', 'welcome to the', 'thank me later', 'like a secret agent', or 'feel like a hacker'.",
-            "CONCRETE SPECIFICITY RULE: NEVER write vague teasers like 'this free tool', 'a hidden website', or 'basic psychological loops'. ALWAYS name the exact tool, website URL, setting/menu path, brand, study, or concrete numbers right on Slides 2-4 AND in the LinkedIn body.",
-            "If the topic is in AI FRONTIER, AI TOOLBOX, TECH TIPS & TRICKS, or DIGITAL HACKS: Slides 2-3 MUST give the exact tool/feature name (e.g. Claude, Claude Skills, ChatGPT, Gemini, etc.) plus exact step-by-step instructions (Settings path, shortcut, or workflow) so readers can try it in 15 seconds, and Slide 4 gives the smartest use case + save CTA.",
-            "For story/trend/psychology/brand topics: Slide 1 = sharp curiosity hook, Slide 2 = concrete setup (exact names/numbers/what happened), Slide 3 = the non-obvious mechanism or twist most people miss, Slide 4 = crisp takeaway + genuine discussion prompt.",
-            "LinkedIn hook: 6-11 sharp, scroll-stopping words with NO trailing period.",
-            "LinkedIn body: 3 tight, concrete, easy-to-scan paragraphs separated by \\n\\n (total 300 to 620 characters) packed with real specifics (exact names, steps, or numbers).",
-            "LinkedIn highlight: 2-4 exact consecutive words from linkedin.hook to highlight in the accent color.",
-            "LinkedIn cta: a sharp, natural question readers actually reply to. Include 3-5 relevant hashtags.",
-            "Instagram caption: punchy 1-line hook + 1 concrete takeaway or tool name + natural save/comment prompt. Include 3-5 hashtags.",
-            "Slide 1 headline: 6-10 punchy ALL-CAPS words with NO trailing period, plus 'highlight' (2-4 exact consecutive words from that headline) and a short 1-sentence 'body' for alt-text.",
-            "Slides 2-4: crisp headline (3-6 words, NO trailing period), 'highlight' (1-3 exact words from headline), and a concrete, clear 20-35 word body (zero vague filler).",
-            "Include 'image_search_query' under instagram: 2-4 concrete visual nouns for the physical subject to photograph (e.g. 'smartphone screen dark', 'neon gaming controller', 'podcast microphone neon'). Never use acronyms or event titles alone.",
-            "Include 'cover_image_prompt' under instagram: a vivid cinematic editorial photo prompt representing the story with no text or watermarks.",
-            "Return valid JSON only with keys linkedin and instagram. linkedin keys: hook, highlight, body, cta, hashtags. instagram keys: caption, hashtags, image_search_query, cover_image_prompt, slides.",
+            "SINGLE POSTER ONLY: Do NOT reference slides, carousels, or 'swipe left/right'. All information belongs in one punchy editorial poster and its Facebook caption.",
+            "CONCRETE SPECIFICITY RULE: NEVER write vague teasers like 'this free tool', 'a hidden website', or 'basic psychological loops'. ALWAYS name the exact tool, website URL, setting/menu path, brand, study, or concrete numbers right in the Facebook body.",
+            "If the topic is in AI FRONTIER, AI TOOLBOX, TECH TIPS & TRICKS, or DIGITAL HACKS: body MUST give the exact tool/feature name (e.g. Claude, Claude Skills, ChatGPT, Gemini, etc.) plus concrete steps or workflow details so readers can try it immediately.",
+            "For story/trend/psychology/brand topics: hook = sharp curiosity headline, body = concrete setup (exact names/numbers/what happened) + the non-obvious mechanism or twist + crisp takeaway.",
+            "facebook.hook: 6-11 sharp, scroll-stopping words with NO trailing period.",
+            "facebook.highlight: 2-4 exact consecutive words from facebook.hook to highlight in the accent color.",
+            "facebook.body: 3 tight, concrete, easy-to-scan paragraphs separated by \\n\\n (total 300 to 620 characters) packed with real specifics (exact names, steps, or numbers).",
+            "facebook.cta: one sharp, natural question readers actually reply to on Facebook. Include 3-5 relevant hashtags.",
+            "Include 'image_search_query' under facebook: 2-4 concrete visual nouns for the physical subject to photograph (e.g. 'smartphone screen dark', 'neon gaming controller', 'podcast microphone neon'). Never use acronyms or event titles alone.",
+            "Include 'cover_image_prompt' under facebook: a vivid cinematic editorial photo prompt representing the story with no text or watermarks.",
+            "Return valid JSON only with key 'facebook' containing keys: hook, highlight, body, cta, hashtags, image_search_query, cover_image_prompt.",
         ],
         "output_schema": {
-            "linkedin": {
+            "facebook": {
                 "hook": "string",
                 "highlight": "string",
                 "body": "string",
                 "cta": "string",
                 "hashtags": ["string"],
-            },
-            "instagram": {
-                "caption": "string",
-                "hashtags": ["string"],
                 "image_search_query": "string",
                 "cover_image_prompt": "string",
-                "slides": [{"headline": "string", "highlight": "string", "body": "string"}],
             },
         },
     }
@@ -1329,55 +1334,28 @@ def normalize_hashtags(value: Any) -> list[str]:
 def validate_content(content: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(content, dict):
         raise ValueError("Generated content must be a JSON object.")
-    linkedin, instagram = content.get("linkedin"), content.get("instagram")
-    if not isinstance(linkedin, dict) or not isinstance(instagram, dict):
-        raise ValueError("Generated content must include linkedin and instagram objects.")
+    facebook = content.get("facebook")
+    if not isinstance(facebook, dict):
+        raise ValueError("Generated content must include a 'facebook' object.")
 
-    normalized_linkedin: dict[str, Any] = {
-        "hook": clean_text(linkedin.get("hook"), "linkedin.hook"),
-        "body": clean_text(linkedin.get("body"), "linkedin.body"),
-        "cta": clean_text(linkedin.get("cta"), "linkedin.cta"),
-        "hashtags": normalize_hashtags(linkedin.get("hashtags")),
+    normalized_fb: dict[str, Any] = {
+        "hook": clean_text(facebook.get("hook"), "facebook.hook"),
+        "body": clean_text(facebook.get("body"), "facebook.body"),
+        "cta": clean_text(facebook.get("cta"), "facebook.cta"),
+        "hashtags": normalize_hashtags(facebook.get("hashtags")),
     }
-    linkedin_highlight = linkedin.get("highlight")
-    if isinstance(linkedin_highlight, str) and linkedin_highlight.strip():
-        normalized_linkedin["highlight"] = linkedin_highlight.strip()
-
-    slides = instagram.get("slides")
-    if not isinstance(slides, list) or len(slides) != 4:
-        raise ValueError("Instagram carousel must contain exactly four slides.")
-    normalized_slides = []
-    for index, slide in enumerate(slides, 1):
-        if not isinstance(slide, dict):
-            raise ValueError(f"Instagram slide {index} must be an object.")
-        headline = clean_text(slide.get("headline"), f"instagram.slides[{index}].headline")
-        body = clean_text(slide.get("body"), f"instagram.slides[{index}].body")
-        entry: dict[str, Any] = {
-            "headline": headline,
-            "body": body,
-            "alt_text": f"Slide {index} – {headline}",
-        }
-        highlight = slide.get("highlight")
-        if isinstance(highlight, str) and highlight.strip():
-            entry["highlight"] = highlight.strip()
-        normalized_slides.append(entry)
-
-    instagram_payload: dict[str, Any] = {
-        "caption": clean_text(instagram.get("caption"), "instagram.caption"),
-        "hashtags": normalize_hashtags(instagram.get("hashtags")),
-        "slides": normalized_slides,
-    }
+    fb_highlight = facebook.get("highlight")
+    if isinstance(fb_highlight, str) and fb_highlight.strip():
+        normalized_fb["highlight"] = fb_highlight.strip()
     for optional_key in ("cover_image_prompt", "image_search_query"):
-        val = instagram.get(optional_key)
+        val = facebook.get(optional_key)
         if isinstance(val, str) and val.strip():
-            instagram_payload[optional_key] = val.strip()
+            normalized_fb[optional_key] = val.strip()
 
     combined_copy = " ".join([
-        normalized_linkedin["hook"],
-        normalized_linkedin["body"],
-        normalized_linkedin["cta"],
-        instagram_payload["caption"],
-        *(f"{s['headline']} {s['body']}" for s in normalized_slides),
+        normalized_fb["hook"],
+        normalized_fb["body"],
+        normalized_fb["cta"],
     ]).casefold()
     for phrase in BANNED_SLOP_PHRASES:
         if re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", combined_copy):
@@ -1385,7 +1363,7 @@ def validate_content(content: dict[str, Any]) -> dict[str, Any]:
                 f"Generated copy contains banned AI-slop phrase '{phrase}'. Rewrite naturally with concrete specifics."
             )
 
-    return {"linkedin": normalized_linkedin, "instagram": instagram_payload}
+    return {"facebook": normalized_fb}
 
 
 def _load_image_from_bytes(data: bytes) -> Image.Image | None:
@@ -2810,35 +2788,215 @@ def render_carousel(
 
 
 def demo_content(topic: dict) -> dict[str, Any]:
-    title = topic.get("title", "Pepsi briefly owned one of the largest navies on Earth")
     angle = topic.get("suggested_angle", "In 1989, soda literally got traded for submarines.")
     hook = topic.get("hook", "Pepsi once traded soda syrup for 17 submarines")
     takeaways = topic.get("key_takeaways", [])
     point1 = takeaways[0] if len(takeaways) > 0 else "The Soviet Union wanted Pepsi, but rubles were worthless abroad."
     point2 = takeaways[1] if len(takeaways) > 1 else "So they paid in warships, submarines, and a cruiser."
     return {
-        "linkedin": {
+        "facebook": {
             "hook": hook,
             "highlight": "17 submarines",
             "body": f"{angle}\n\n{point1}\n\n{point2}",
             "cta": "What's the weirdest corporate deal you've ever heard of?",
             "hashtags": ["FunFacts", "WeirdHistory", "MarketingTrivia"],
-        },
-        "instagram": {
-            "caption": f"{title}\n\n{angle}\n\nDrop the wildest fact you know in the comments!",
-            "hashtags": ["FunFacts", "WeirdHistory", "DidYouKnow"],
             "image_search_query": "navy submarine ocean",
-            "slides": [
-                {"headline": title, "highlight": "largest navies", "body": hook},
-                {"headline": "The weirdest payment plan", "highlight": "weirdest payment", "body": point1},
-                {"headline": "Yes, actual submarines", "highlight": "actual submarines", "body": point2},
-                {
-                    "headline": "Peak corporate chaos",
-                    "highlight": "corporate chaos",
-                    "body": "Pepsi's CEO joked they were disarming the Soviets faster than the US government. Send this to a friend who loves weird history.",
-                },
-            ],
         },
+    }
+
+
+render_facebook_poster = render_linkedin_poster
+
+
+def _parse_iso_datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def fetch_instagram_history(
+    repo: str | None = None,
+    *,
+    timeout: int = 15,
+) -> list[dict[str, Any]]:
+    """Fetch content_history.json from the Instagram automation repository."""
+    target_repo = (repo or os.getenv("INSTAGRAM_SOURCE_REPO", INSTAGRAM_SOURCE_REPO)).strip()
+    if not target_repo or "/" not in target_repo:
+        return []
+    url = f"https://raw.githubusercontent.com/{target_repo}/main/data/publishing/content_history.json"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": PHOTO_USER_AGENT, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        return _normalize_history_list(raw)
+    except Exception:
+        return []
+
+
+def pick_unposted_instagram_entry(
+    ig_history: list[dict[str, Any]],
+    fb_used_titles: set[str],
+    fb_used_urls: set[str],
+    *,
+    now_utc: datetime | None = None,
+    max_age_hours: int = INSTAGRAM_SYNC_MAX_AGE_HOURS,
+    require_today_ist: bool = False,
+) -> dict[str, Any] | None:
+    """Return the newest Instagram topic not yet posted on Facebook."""
+    now_dt = now_utc or datetime.now(timezone.utc)
+    today_ist = now_dt.astimezone(IST_TZ).date()
+
+    for entry in reversed(ig_history):
+        if not isinstance(entry, dict):
+            continue
+        raw_title = str(entry.get("topic_title") or entry.get("title") or "").strip()
+        if not raw_title:
+            continue
+        norm_title = _normalize_topic_title(raw_title)
+        if not norm_title or _is_near_duplicate_title(norm_title, fb_used_titles):
+            continue
+
+        urls = [
+            str(u).strip()
+            for u in (entry.get("source_urls") or [])
+            if isinstance(u, str) and u.strip().startswith("https://")
+        ]
+        if fb_used_urls and any(_normalize_url(u) in fb_used_urls for u in urls):
+            continue
+
+        gen_dt = _parse_iso_datetime(entry.get("generated_at"))
+        if require_today_ist:
+            if gen_dt is None or gen_dt.astimezone(IST_TZ).date() != today_ist:
+                continue
+        elif max_age_hours > 0 and gen_dt is not None:
+            age_hours = (now_dt - gen_dt).total_seconds() / 3600.0
+            if age_hours > max_age_hours or age_hours < -1.0:
+                continue
+
+        return {
+            "topic_title": raw_title,
+            "content_pillar": str(entry.get("content_pillar") or entry.get("pillar") or "AI FRONTIER").strip(),
+            "generated_at": entry.get("generated_at"),
+            "source_urls": urls,
+        }
+    return None
+
+
+def resolve_instagram_mirror_entry(
+    fb_used_titles: set[str],
+    fb_used_urls: set[str],
+    *,
+    force_mirror: bool = False,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Mirror Instagram's topic on Sun/Tue/Thu (or when forced); always return IG history for dedup."""
+    ig_history = fetch_instagram_history()
+    now_ist = ist_now()
+    is_sync_day = now_ist.weekday() in INSTAGRAM_SYNC_DAYS_IST
+
+    if not is_sync_day and not force_mirror:
+        return None, ig_history
+
+    if not force_mirror and is_sync_day and 16 <= now_ist.hour <= 17 and now_ist.minute <= 15:
+        has_today = pick_unposted_instagram_entry(
+            ig_history, fb_used_titles, fb_used_urls, require_today_ist=True
+        )
+        wait_seconds = int(os.getenv("INSTAGRAM_SYNC_WAIT_SECONDS", str(INSTAGRAM_SYNC_WAIT_SECONDS)) or "0")
+        deadline = time.monotonic() + max(0, wait_seconds)
+        while has_today is None and wait_seconds > 0 and time.monotonic() < deadline:
+            print("Waiting 20s for today's Instagram topic to land on main...")
+            time.sleep(20)
+            ig_history = fetch_instagram_history()
+            has_today = pick_unposted_instagram_entry(
+                ig_history, fb_used_titles, fb_used_urls, require_today_ist=True
+            )
+        if has_today is not None:
+            return has_today, ig_history
+
+    mirrored = pick_unposted_instagram_entry(
+        ig_history,
+        fb_used_titles,
+        fb_used_urls,
+        max_age_hours=0 if force_mirror else INSTAGRAM_SYNC_MAX_AGE_HOURS,
+    )
+    return mirrored, ig_history
+
+
+def enrich_mirrored_topic(
+    mirrored_entry: dict[str, Any],
+    api_key: str,
+    model: str,
+) -> dict[str, Any]:
+    """Populate structured topic context locked strictly to Instagram's mirrored title and URLs."""
+    title = str(mirrored_entry["topic_title"]).strip()
+    pillar = str(mirrored_entry.get("content_pillar") or "AI FRONTIER").strip()
+    source_urls = [
+        str(u).strip()
+        for u in (mirrored_entry.get("source_urls") or [])
+        if isinstance(u, str) and u.strip().startswith("https://")
+    ]
+    prompt = "\n".join([
+        f"Research and structure this exact topic for a single Facebook editorial poster: {title}",
+        f"Content pillar: {pillar}",
+        f"Reference URLs: {', '.join(source_urls) if source_urls else 'none'}",
+        "Keep the exact topic_title and content_pillar unchanged.",
+        "Return ONLY a JSON object with keys: content_pillar, title, why_now, key_takeaways, suggested_angle, hook, image_search_query, featured_person, brand_name, brand_domain, source_urls.",
+        "key_takeaways must be a list of 2 to 4 concrete, specific facts, steps, or numbers.",
+        "hook must be under 13 words.",
+        "image_search_query must be 2 to 4 concrete visual nouns for photography.",
+        "Return valid JSON only.",
+    ])
+    try:
+        raw = _post_gemini(api_key, model, prompt, use_search_grounding=True)
+    except Exception:
+        raw = {}
+
+    if not isinstance(raw, dict):
+        raw = {}
+
+    key_takeaways = [
+        str(item).strip()
+        for item in (raw.get("key_takeaways") or [])
+        if isinstance(item, str) and item.strip()
+    ][:4]
+    if len(key_takeaways) < 2:
+        key_takeaways = [
+            f"Key highlight from {title}.",
+            f"Practical takeaway in {pillar}.",
+        ]
+
+    merged_urls = list(source_urls)
+    for extra in raw.get("source_urls") or []:
+        if isinstance(extra, str) and extra.startswith("https://") and extra not in merged_urls:
+            merged_urls.append(extra)
+
+    img_query = str(raw.get("image_search_query") or "").strip()
+    if not img_query:
+        img_query = " ".join(re.findall(r"[A-Za-z0-9]+", title)[:4]) or "technology studio"
+
+    return {
+        "content_pillar": pillar,
+        "title": title,
+        "why_now": str(raw.get("why_now") or f"Featured topic in {pillar}.").strip(),
+        "key_takeaways": key_takeaways,
+        "suggested_angle": str(raw.get("suggested_angle") or title).strip(),
+        "hook": str(raw.get("hook") or title).strip(),
+        "image_search_query": img_query,
+        "featured_person": str(raw.get("featured_person") or "").strip(),
+        "brand_name": str(raw.get("brand_name") or "").strip(),
+        "brand_domain": str(raw.get("brand_domain") or "").strip(),
+        "source_urls": merged_urls[:5],
     }
 
 
@@ -2865,12 +3023,22 @@ def _normalize_history_list(raw_history: Any) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate Instagram-style 4-slide Facebook posts and carousels.")
+    parser = argparse.ArgumentParser(description="Generate a single 1080x1350 editorial Facebook poster.")
     parser.add_argument("--dry-run", action="store_true", help="Use deterministic sample copy; do not call APIs.")
+    parser.add_argument(
+        "--mirror-instagram",
+        action="store_true",
+        help="Force mirroring the latest unposted topic from social-media-automation-cloud.",
+    )
     args = parser.parse_args()
 
     history = _normalize_history_list(load_json(CONTENT_HISTORY_FILE, []))
     ledger = load_json(LEDGER_FILE, {}) if LEDGER_FILE.exists() else {}
+    force_mirror = bool(
+        args.mirror_instagram
+        or os.getenv("MIRROR_INSTAGRAM_TOPIC", "").strip().lower() in {"1", "true", "yes"}
+    )
+    mirrored_entry: dict[str, Any] | None = None
 
     if args.dry_run:
         topic = {
@@ -2894,46 +3062,68 @@ def main() -> int:
         model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
         if not api_key:
             raise ValueError("Missing GitHub Secret: GEMINI_API_KEY.")
-        live_signals = fetch_live_trend_signals()
-        topic = select_topic(history, api_key, model, ledger=ledger, live_signals=live_signals)
+
+        fb_used_titles, _, _ = collect_used_topics(history, ledger)
+        fb_used_urls = collect_used_urls(history, ledger)
+        mirrored_entry, ig_history = resolve_instagram_mirror_entry(
+            fb_used_titles, fb_used_urls, force_mirror=force_mirror
+        )
+
+        if mirrored_entry is not None:
+            print(f"Mirroring Instagram topic: {mirrored_entry['topic_title']}")
+            topic = enrich_mirrored_topic(mirrored_entry, api_key, model)
+        else:
+            combined_history = history + ig_history
+            live_signals = fetch_live_trend_signals()
+            topic = select_topic(combined_history, api_key, model, ledger=ledger, live_signals=live_signals)
+
         content = request_gemini(api_key, model, topic)
         model_used = model
 
+    fb = content["facebook"]
     theme = get_theme(topic.get("title", ""))
-    slides = content["instagram"]["slides"]
-    brand_ctx = resolve_brand_visual_context(topic, content["linkedin"]["hook"])
+    brand_ctx = resolve_brand_visual_context(topic, fb["hook"])
     cover_image = (
         None
         if args.dry_run
         else fetch_cover_image(
             topic,
-            content["instagram"].get("cover_image_prompt", ""),
+            fb.get("cover_image_prompt", ""),
             api_key=api_key,
-            search_query=content["instagram"].get("image_search_query", ""),
+            search_query=fb.get("image_search_query", ""),
             person_name=brand_ctx["person"],
         )
     )
     brand_logo = None if args.dry_run else fetch_brand_logo(brand_ctx)
     portrait_stage = cover_image is not None and bool(brand_ctx["person"])
-    image_paths = render_carousel(
-        slides,
-        topic.get("title", ""),
-        topic.get("content_pillar", ""),
+
+    if CAROUSEL_DIR.exists():
+        for stale in CAROUSEL_DIR.glob("slide_*.png"):
+            stale.unlink(missing_ok=True)
+
+    render_facebook_poster(
+        headline=fb["hook"],
+        body=fb["body"],
+        topic_title=topic.get("title", ""),
+        output=POSTER_PATH,
+        pillar=topic.get("content_pillar", ""),
         cover_image=cover_image,
+        highlight=fb.get("highlight"),
         theme=theme,
         brand_logo=brand_logo,
         brand_badge_bg=brand_ctx["badge_bg"],
         portrait_stage=portrait_stage,
     )
+    poster_relative = POSTER_PATH.relative_to(ROOT).as_posix()
 
-    ig_hashtags = [h if h.startswith("#") else f"#{h}" for h in content["instagram"]["hashtags"]]
-    ig_caption = content["instagram"]["caption"].strip()
-    fb_caption = f"{ig_caption}\n\n{' '.join(ig_hashtags)}" if ig_hashtags else ig_caption
+    hashtags = [h if h.startswith("#") else f"#{h}" for h in fb["hashtags"]]
+    full_caption = f"{fb['hook']}\n\n{fb['body']}\n\n{fb['cta']}\n\n{' '.join(hashtags)}".strip()
 
     package = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "generated_not_published",
         "dry_run": bool(args.dry_run),
+        "mirrored_from_instagram": bool(mirrored_entry is not None),
         "publishing_enabled": False,
         "source_topic": topic,
         "model": model_used,
@@ -2943,19 +3133,14 @@ def main() -> int:
         "featured_person": brand_ctx["person"],
         "brand_logo_loaded": brand_logo is not None,
         "facebook": {
-            "caption": fb_caption,
-            "raw_caption": ig_caption,
-            "hashtags": ig_hashtags,
-            "slides": slides,
-            "image_paths": image_paths,
-            "image_path": image_paths[0],
-            "image_dimensions": f"{WIDTH}x{HEIGHT}",
-        },
-        "instagram": {
-            "caption": content["instagram"]["caption"],
-            "hashtags": content["instagram"]["hashtags"],
-            "slides": slides,
-            "image_paths": image_paths,
+            "hook": fb["hook"],
+            "highlight": fb.get("highlight", ""),
+            "body": fb["body"],
+            "cta": fb["cta"],
+            "hashtags": hashtags,
+            "caption": full_caption,
+            "image_path": poster_relative,
+            "image_paths": [poster_relative],
             "image_dimensions": f"{WIDTH}x{HEIGHT}",
         },
         "safety": {
@@ -2970,6 +3155,7 @@ def main() -> int:
             "topic_title": topic.get("title", ""),
             "content_pillar": topic.get("content_pillar", ""),
             "theme": theme["name"],
+            "mirrored_from_instagram": bool(mirrored_entry is not None),
             "status": "generated_not_published",
             "source_urls": topic.get("source_urls", []),
         })
@@ -2977,9 +3163,10 @@ def main() -> int:
 
     print("Content generation completed.")
     print(f"Topic: {topic.get('title', '')}")
+    print(f"Topic source: {'mirrored from Instagram' if mirrored_entry is not None else 'auto-generated'}")
     print(f"Pillar: {topic.get('content_pillar', '')}")
     print(f"Visual theme: {theme['name']} ({theme['layout']}), real photo: {cover_image is not None}")
-    print(f"Facebook slides: {len(image_paths)} at {WIDTH}x{HEIGHT}")
+    print(f"Facebook poster: 1 at {WIDTH}x{HEIGHT}")
     print(f"Package: {CONTENT_FILE.relative_to(ROOT).as_posix()}")
     return 0
 

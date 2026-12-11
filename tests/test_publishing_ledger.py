@@ -16,21 +16,13 @@ def _sample_package(headline: str = "Headline A", generated_at: str = "2026-12-1
         "generated_at": generated_at,
         "source_topic": {"title": "Test Topic Title"},
         "facebook": {
-            "caption": "Caption text",
+            "hook": headline,
+            "body": "Body text",
+            "cta": "Question?",
+            "caption": f"{headline}\n\nBody text\n\nQuestion?\n\n#AI #Tech",
             "hashtags": ["#AI", "#Tech"],
-            "slides": [
-                {"headline": headline, "body": "Slide 1 body"},
-                {"headline": "Slide 2", "body": "Slide 2 body"},
-                {"headline": "Slide 3", "body": "Slide 3 body"},
-                {"headline": "Slide 4", "body": "Slide 4 body"},
-            ],
-            "image_paths": [
-                "data/publishing/carousel/slide_01.png",
-                "data/publishing/carousel/slide_02.png",
-                "data/publishing/carousel/slide_03.png",
-                "data/publishing/carousel/slide_04.png",
-            ],
-            "image_path": "data/publishing/carousel/slide_01.png",
+            "image_paths": ["data/publishing/poster/facebook_poster.png"],
+            "image_path": "data/publishing/poster/facebook_poster.png",
         },
     }
 
@@ -39,11 +31,11 @@ class TestPublishingLedger(unittest.TestCase):
     def test_fingerprint_ignores_volatile_timestamps_and_image_path(self) -> None:
         p1 = _sample_package(generated_at="2026-12-11T10:00:00+00:00")
         p2 = _sample_package(generated_at="2026-12-12T10:00:00+00:00")
-        p2["facebook"]["image_path"] = "/tmp/other_card.png"
-        p2["facebook"]["image_paths"] = ["/tmp/other_1.png"]
+        p2["facebook"]["image_path"] = "/tmp/other_poster.png"
+        p2["facebook"]["image_paths"] = ["/tmp/other_poster.png"]
         self.assertEqual(pl.content_fingerprint(p1), pl.content_fingerprint(p2))
 
-        p3 = _sample_package(headline="Different Slide Headline")
+        p3 = _sample_package(headline="Different Poster Hook")
         self.assertNotEqual(pl.content_fingerprint(p1), pl.content_fingerprint(p3))
 
     def test_blocking_and_retry_statuses(self) -> None:

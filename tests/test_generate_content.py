@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,13 +15,19 @@ import publishing_ledger as pl
 
 
 class TestGenerateContent(unittest.TestCase):
-    def test_dry_run_main_renders_four_1080x1350_slides(self) -> None:
+    def test_dry_run_main_renders_single_1080x1350_poster(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             content_file = root / "latest_content.json"
             history_file = root / "content_history.json"
             ledger_file = root / "publishing_ledger.json"
             carousel_dir = root / "carousel"
+            poster_dir = root / "poster"
+            poster_path = poster_dir / "facebook_poster.png"
+
+            carousel_dir.mkdir(parents=True)
+            stale_slide = carousel_dir / "slide_01.png"
+            stale_slide.write_bytes(b"stale")
 
             with (
                 patch.object(gc, "ROOT", root),
@@ -28,6 +35,8 @@ class TestGenerateContent(unittest.TestCase):
                 patch.object(gc, "CONTENT_HISTORY_FILE", history_file),
                 patch.object(gc, "LEDGER_FILE", ledger_file),
                 patch.object(gc, "CAROUSEL_DIR", carousel_dir),
+                patch.object(gc, "POSTER_DIR", poster_dir),
+                patch.object(gc, "POSTER_PATH", poster_path),
                 patch.object(sys, "argv", ["generate_content.py", "--dry-run"]),
             ):
                 code = gc.main()
@@ -35,71 +44,85 @@ class TestGenerateContent(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertTrue(content_file.is_file())
             self.assertFalse(history_file.exists())
+            self.assertFalse(stale_slide.exists())
 
             pkg = json.loads(content_file.read_text(encoding="utf-8"))
             self.assertTrue(pkg["dry_run"])
             self.assertEqual(pkg["status"], "generated_not_published")
 
             fb = pkg["facebook"]
-            self.assertEqual(len(fb["slides"]), 4)
-            self.assertEqual(len(fb["image_paths"]), 4)
+            self.assertEqual(len(fb["image_paths"]), 1)
+            self.assertEqual(fb["image_path"], fb["image_paths"][0])
+            self.assertTrue(fb["hook"])
+            self.assertTrue(fb["body"])
+            self.assertTrue(fb["cta"])
             self.assertIn("#FunFacts", fb["caption"])
+            self.assertTrue(poster_path.is_file())
 
-            for rel in fb["image_paths"]:
-                slide_path = root / rel
-                self.assertTrue(slide_path.is_file(), f"Missing slide {slide_path}")
-                with Image.open(slide_path) as img:
-                    self.assertEqual(img.size, (1080, 1350))
+            with Image.open(poster_path) as img:
+                self.assertEqual(img.size, (1080, 1350))
 
-    def test_dedup_history_ledger_and_live_signals(self) -> None:
-        history = gc._normalize_history_list(
+    def test_pick_unposted_instagram_entry_filters_used_and_age(self) -> None:
+        now_utc = datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+        ig_history = [
             {
-                "version": 1,
-                "topics": [
-                    {
-                        "title": "Claude Code Workflows for Faster Reviews",
-                        "pillar": "AI FRONTIER",
-                        "source_urls": ["https://example.com/claude-reviews?utm_source=x"],
-                    }
-                ],
-            }
-        )
-        ledger = pl.empty_ledger()
-        pl.claim_facebook(
-            ledger,
-            {
-                "source_topic": {"title": "Ledger Covered Story"},
-                "facebook": {"caption": "cap", "hashtags": ["#A"], "slides": []},
+                "topic_title": "Old Topic From Last Week",
+                "content_pillar": "AI FRONTIER",
+                "generated_at": "2026-12-01T11:30:00+00:00",
+                "source_urls": ["https://example.com/old"],
             },
-        )
-        used_titles, recent_titles, _ = gc.collect_used_topics(history, ledger)
-        used_urls = gc.collect_used_urls(history, ledger)
-        self.assertIn("claude code workflows for faster reviews", used_titles)
-        self.assertIn("ledger covered story", used_titles)
-        self.assertIn("Claude Code Workflows for Faster Reviews", recent_titles)
-
-        signals = [
-            {"source": "HN", "title": "Claude Code Workflows for Faster Reviews", "url": "https://other.com/1"},
-            {"source": "HN", "title": "Another title", "url": "https://example.com/claude-reviews"},
-            {"source": "HN", "title": "Fresh Anthropic Release", "url": "https://anthropic.com/news/fresh"},
+            {
+                "topic_title": "NVIDIA Just Released Reflex 2",
+                "content_pillar": "GAMING LORE",
+                "generated_at": "2026-12-10T11:31:00+00:00",
+                "source_urls": ["https://www.theverge.com/news/reflex-2"],
+            },
+            {
+                "topic_title": "Already Posted On Facebook",
+                "content_pillar": "AI FRONTIER",
+                "generated_at": "2026-12-11T11:30:00+00:00",
+                "source_urls": ["https://example.com/already-posted"],
+            },
         ]
-        fresh = gc.filter_fresh_live_signals(signals, used_titles, used_urls)
-        self.assertEqual(len(fresh), 1)
-        self.assertEqual(fresh[0]["title"], "Fresh Anthropic Release")
+        fb_used_titles = {"already posted on facebook"}
+        fb_used_urls = set()
+
+        picked = gc.pick_unposted_instagram_entry(
+            ig_history, fb_used_titles, fb_used_urls, now_utc=now_utc, max_age_hours=36
+        )
+        self.assertIsNotNone(picked)
+        assert picked is not None
+        self.assertEqual(picked["topic_title"], "NVIDIA Just Released Reflex 2")
+
+        # When URL already posted on Facebook, it must skip it and return None (since older is >36h)
+        picked_url_skip = gc.pick_unposted_instagram_entry(
+            ig_history,
+            fb_used_titles,
+            {"https://www.theverge.com/news/reflex-2"},
+            now_utc=now_utc,
+            max_age_hours=36,
+        )
+        self.assertIsNone(picked_url_skip)
+
+        # require_today_ist=True rejects yesterday's 2026-12-10 entry
+        picked_today = gc.pick_unposted_instagram_entry(
+            ig_history,
+            fb_used_titles,
+            fb_used_urls,
+            now_utc=now_utc,
+            require_today_ist=True,
+        )
+        self.assertIsNone(picked_today)
 
     def test_validate_content_rejects_slop_and_validates_cliches(self) -> None:
         slop = {
-            "linkedin": {"hook": "Welcome to the future", "body": "Body", "cta": "Q?", "hashtags": ["AI"]},
-            "instagram": {
-                "caption": "This is a game-changer!",
+            "facebook": {
+                "hook": "Welcome to the future",
+                "highlight": "the future",
+                "body": "This is a game-changer!",
+                "cta": "Thoughts?",
                 "hashtags": ["AI"],
-                "slides": [
-                    {"headline": "ONE", "body": "B1"},
-                    {"headline": "TWO", "body": "B2"},
-                    {"headline": "THREE", "body": "B3"},
-                    {"headline": "FOUR", "body": "B4"},
-                ],
-            },
+            }
         }
         with self.assertRaises(ValueError):
             gc.validate_content(slop)

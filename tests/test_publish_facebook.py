@@ -14,12 +14,9 @@ import publish_facebook as pf
 import publishing_ledger as pl
 
 
-def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, list[Path]]:
-    img_paths: list[Path] = []
-    for idx in range(1, 5):
-        img_path = root / f"slide_0{idx}.png"
-        Image.new("RGB", (1080, 1350), color=(12 * idx, 34, 56)).save(img_path, format="PNG")
-        img_paths.append(img_path)
+def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, Path]:
+    img_path = root / "facebook_poster.png"
+    Image.new("RGB", (1080, 1350), color=(12, 34, 56)).save(img_path, format="PNG")
 
     pkg = {
         "version": 1,
@@ -28,19 +25,19 @@ def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, lis
         "generated_at": "2026-12-11T11:30:00+00:00",
         "source_topic": {"title": "Direct Graph API Automation"},
         "facebook": {
-            "caption": "Punchy caption\n\n#FacebookAutomation #Python",
+            "hook": "Direct Graph API hook",
+            "highlight": "Graph API",
+            "body": "Body paragraph with specifics.",
+            "cta": "Comment below?",
             "hashtags": ["#FacebookAutomation", "#Python"],
-            "slides": [
-                {"headline": f"SLIDE {idx}", "body": f"Body {idx}"}
-                for idx in range(1, 5)
-            ],
-            "image_paths": [str(p) for p in img_paths],
-            "image_path": str(img_paths[0]),
+            "caption": "Direct Graph API hook\n\nBody paragraph with specifics.\n\nComment below?\n\n#FacebookAutomation #Python",
+            "image_paths": [str(img_path)],
+            "image_path": str(img_path),
         },
     }
     pkg_path = root / "latest_content.json"
     pkg_path.write_text(json.dumps(pkg), encoding="utf-8")
-    return pkg_path, img_paths
+    return pkg_path, img_path
 
 
 class TestPublishFacebook(unittest.TestCase):
@@ -105,7 +102,7 @@ class TestPublishFacebook(unittest.TestCase):
                 )
                 self.assertEqual(code, 0)
                 mock_client.publish_multi_photo.assert_called_once()
-                self.assertEqual(len(mock_client.publish_multi_photo.call_args.args[0]), 4)
+                self.assertEqual(len(mock_client.publish_multi_photo.call_args.args[0]), 1)
 
                 ledger = pl.load_ledger(ledger_path)
                 fp = pl.content_fingerprint(json.loads(pkg_path.read_text(encoding="utf-8")))

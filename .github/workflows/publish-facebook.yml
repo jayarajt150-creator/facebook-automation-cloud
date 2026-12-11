@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      mirror_instagram_topic:
+        description: Force mirroring the latest unposted topic from social-media-automation-cloud (automatic on Sun/Tue/Thu)
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: facebook-publishing-main
@@ -59,7 +64,7 @@ jobs:
           FB_APP_SECRET: ${{ secrets.FB_APP_SECRET }}
         run: python scripts/publish_facebook.py --check-auth
 
-      - name: Generate 4-slide Instagram-style editorial carousel and Facebook copy
+      - name: Generate single 1080x1350 editorial Facebook poster and copy
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
@@ -70,6 +75,8 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           POSTER_BRAND_TEXT: ${{ vars.POSTER_BRAND_TEXT }}
           CONTENT_PILLARS_JSON: ${{ vars.CONTENT_PILLARS_JSON }}
+          MIRROR_INSTAGRAM_TOPIC: ${{ inputs.mirror_instagram_topic }}
+          INSTAGRAM_SOURCE_REPO: ${{ vars.INSTAGRAM_SOURCE_REPO }}
           EVENT_NAME: ${{ github.event_name }}
           DRY_RUN_INPUT: ${{ inputs.dry_run }}
         run: |
