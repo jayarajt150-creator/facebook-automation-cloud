@@ -149,3 +149,37 @@ class TestFacebookGraph(unittest.TestCase):
             with self.assertRaises(fg.FacebookGraphError) as ctx:
                 client.publish_photo(bad, "Caption")
             self.assertTrue(ctx.exception.is_definite_non_publish)
+
+    def test_publish_multi_photo_uploads_slides_and_posts_feed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            slides = [_create_png(Path(tmp) / f"slide_0{i}.png") for i in range(1, 5)]
+            session = MagicMock(spec=requests.Session)
+            session.post.side_effect = [
+                _make_response(200, {"id": "101"}),
+                _make_response(200, {"id": "102"}),
+                _make_response(200, {"id": "103"}),
+                _make_response(200, {"id": "104"}),
+                _make_response(200, {"id": "102345678901234_555666"}),
+            ]
+            client = fg.FacebookGraphClient("102345678901234", "EAAB_SECRET_TOKEN", session=session)
+            result = client.publish_multi_photo(slides, "4-slide carousel caption")
+
+            self.assertEqual(session.post.call_count, 5)
+            self.assertEqual(result["photo_ids"], ["101", "102", "103", "104"])
+            self.assertEqual(result["external_id"], "102345678901234_555666")
+            self.assertEqual(
+                result["permalink"],
+                "https://www.facebook.com/102345678901234/posts/555666",
+            )
+            feed_call = session.post.call_args_list[-1]
+            self.assertIn("/feed", feed_call.args[0])
+            self.assertEqual(feed_call.kwargs["data"]["attached_media[0]"], '{"media_fbid": "101"}')
+            self.assertEqual(feed_call.kwargs["data"]["attached_media[3]"], '{"media_fbid": "104"}')
+
+            # Upfront validation rejects missing/corrupt slide before any HTTP call
+            session.reset_mock()
+            bad_slides = slides[:3] + [Path(tmp) / "missing.png"]
+            with self.assertRaises(fg.FacebookGraphError) as err:
+                client.publish_multi_photo(bad_slides, "Caption")
+            self.assertTrue(err.exception.is_definite_non_publish)
+            self.assertEqual(session.post.call_count, 0)

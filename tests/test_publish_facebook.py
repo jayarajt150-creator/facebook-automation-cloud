@@ -14,9 +14,12 @@ import publish_facebook as pf
 import publishing_ledger as pl
 
 
-def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, Path]:
-    img_path = root / "facebook_card.png"
-    Image.new("RGB", (1080, 1350), color=(12, 34, 56)).save(img_path, format="PNG")
+def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, list[Path]]:
+    img_paths: list[Path] = []
+    for idx in range(1, 5):
+        img_path = root / f"slide_0{idx}.png"
+        Image.new("RGB", (1080, 1350), color=(12 * idx, 34, 56)).save(img_path, format="PNG")
+        img_paths.append(img_path)
 
     pkg = {
         "version": 1,
@@ -25,19 +28,19 @@ def _write_test_package(root: Path, *, dry_run: bool = False) -> tuple[Path, Pat
         "generated_at": "2026-12-11T11:30:00+00:00",
         "source_topic": {"title": "Direct Graph API Automation"},
         "facebook": {
-            "hook": "Hook line",
-            "body": "Body paragraph",
-            "cta": "Comment below?",
+            "caption": "Punchy caption\n\n#FacebookAutomation #Python",
             "hashtags": ["#FacebookAutomation", "#Python"],
-            "caption": "Hook line\n\nBody paragraph\n\nComment below?\n\n#FacebookAutomation #Python",
-            "card_headline": "Direct Graph API",
-            "card_subtext": "No middleman required.",
-            "image_path": str(img_path),
+            "slides": [
+                {"headline": f"SLIDE {idx}", "body": f"Body {idx}"}
+                for idx in range(1, 5)
+            ],
+            "image_paths": [str(p) for p in img_paths],
+            "image_path": str(img_paths[0]),
         },
     }
     pkg_path = root / "latest_content.json"
     pkg_path.write_text(json.dumps(pkg), encoding="utf-8")
-    return pkg_path, img_path
+    return pkg_path, img_paths
 
 
 class TestPublishFacebook(unittest.TestCase):
@@ -79,8 +82,9 @@ class TestPublishFacebook(unittest.TestCase):
 
             mock_client = MagicMock(spec=fg.FacebookGraphClient)
             mock_client.verify_page_access.return_value = {"id": "102345678901234", "name": "My Page"}
-            mock_client.publish_photo.return_value = {
-                "photo_id": "999",
+            mock_client.publish_multi_photo.return_value = {
+                "photo_ids": ["991", "992", "993", "994"],
+                "photo_id": "991",
                 "post_id": "102345678901234_999",
                 "external_id": "102345678901234_999",
                 "permalink": "https://www.facebook.com/102345678901234/posts/999",
@@ -100,14 +104,15 @@ class TestPublishFacebook(unittest.TestCase):
                     client_factory=lambda *_: mock_client,
                 )
                 self.assertEqual(code, 0)
-                mock_client.publish_photo.assert_called_once()
+                mock_client.publish_multi_photo.assert_called_once()
+                self.assertEqual(len(mock_client.publish_multi_photo.call_args.args[0]), 4)
 
                 ledger = pl.load_ledger(ledger_path)
                 fp = pl.content_fingerprint(json.loads(pkg_path.read_text(encoding="utf-8")))
                 self.assertEqual(ledger["items"][fp]["platforms"]["facebook"]["status"], "submitted")
                 self.assertTrue(result_path.is_file())
 
-                # Second run with identical content must skip without calling publish_photo again
+                # Second run with identical content must skip without calling publish_multi_photo again
                 code_dup = pf.run_publish(
                     package_file=pkg_path,
                     ledger_path=ledger_path,
@@ -115,7 +120,7 @@ class TestPublishFacebook(unittest.TestCase):
                     client_factory=lambda *_: mock_client,
                 )
                 self.assertEqual(code_dup, 0)
-                self.assertEqual(mock_client.publish_photo.call_count, 1)
+                self.assertEqual(mock_client.publish_multi_photo.call_count, 1)
 
     def test_publish_marks_failed_on_4xx_and_unknown_on_5xx(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -126,7 +131,7 @@ class TestPublishFacebook(unittest.TestCase):
 
             mock_client = MagicMock(spec=fg.FacebookGraphClient)
             mock_client.verify_page_access.return_value = {"id": "102345678901234", "name": "My Page"}
-            mock_client.publish_photo.side_effect = fg.FacebookGraphError(
+            mock_client.publish_multi_photo.side_effect = fg.FacebookGraphError(
                 "HTTP 400: Invalid parameter",
                 status_code=400,
                 is_definite_non_publish=True,
@@ -153,7 +158,7 @@ class TestPublishFacebook(unittest.TestCase):
                 )
 
                 # Retry after failed -> 500 error becomes 'unknown' and blocks further auto-retries
-                mock_client.publish_photo.side_effect = fg.FacebookGraphError(
+                mock_client.publish_multi_photo.side_effect = fg.FacebookGraphError(
                     "HTTP 500: Server error",
                     status_code=500,
                     is_transient=True,
@@ -170,7 +175,7 @@ class TestPublishFacebook(unittest.TestCase):
                     pl.load_ledger(ledger_path)["items"][fp]["platforms"]["facebook"]["status"],
                     "unknown",
                 )
-                # Subsequent attempt must be blocked without calling publish_photo
+                # Subsequent attempt must be blocked without calling publish_multi_photo
                 code3 = pf.run_publish(
                     package_file=pkg_path,
                     ledger_path=ledger_path,
@@ -178,4 +183,4 @@ class TestPublishFacebook(unittest.TestCase):
                     client_factory=lambda *_: mock_client,
                 )
                 self.assertEqual(code3, 1)
-                self.assertEqual(mock_client.publish_photo.call_count, 2)
+                self.assertEqual(mock_client.publish_multi_photo.call_count, 2)

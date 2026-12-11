@@ -18,6 +18,7 @@ env/
 data/publishing/latest_content.json
 data/publishing/last_publish_result.json
 data/publishing/media/*.png
+data/publishing/carousel/*.png
 
 # OS / editor noise
 .DS_Store

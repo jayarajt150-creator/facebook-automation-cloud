@@ -38,10 +38,12 @@ def content_fingerprint(package: dict[str, Any]) -> str:
     payload = {
         "platform": "facebook",
         "content": {
+            "caption": facebook.get("caption"),
+            "hashtags": facebook.get("hashtags"),
+            "slides": facebook.get("slides"),
             "hook": facebook.get("hook"),
             "body": facebook.get("body"),
             "cta": facebook.get("cta"),
-            "hashtags": facebook.get("hashtags"),
             "card_headline": facebook.get("card_headline"),
             "card_subtext": facebook.get("card_subtext"),
         },

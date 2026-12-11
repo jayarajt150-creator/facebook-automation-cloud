@@ -58,17 +58,31 @@ def load_package(package_file: Path = PACKAGE_FILE) -> dict[str, Any]:
     return package
 
 
-def resolve_image_path(package: dict[str, Any]) -> Path:
+def resolve_image_paths(package: dict[str, Any]) -> list[Path]:
     fb = package["facebook"]
-    raw_path = str(fb.get("image_path") or "").strip()
-    if not raw_path:
-        raise ValueError("Content package is missing 'facebook.image_path'.")
-    candidate = Path(raw_path)
-    if not candidate.is_absolute():
-        candidate = (ROOT / candidate).resolve()
-    else:
-        candidate = candidate.resolve()
-    return candidate
+    raw_list = fb.get("image_paths")
+    candidates_raw: list[str] = []
+    if isinstance(raw_list, list) and raw_list:
+        candidates_raw = [str(item).strip() for item in raw_list if str(item).strip()]
+    elif fb.get("image_path"):
+        candidates_raw = [str(fb["image_path"]).strip()]
+
+    if not candidates_raw:
+        raise ValueError("Content package is missing 'facebook.image_paths' or 'facebook.image_path'.")
+
+    resolved: list[Path] = []
+    for raw_path in candidates_raw:
+        candidate = Path(raw_path)
+        if not candidate.is_absolute():
+            candidate = (ROOT / candidate).resolve()
+        else:
+            candidate = candidate.resolve()
+        resolved.append(candidate)
+    return resolved
+
+
+def resolve_image_path(package: dict[str, Any]) -> Path:
+    return resolve_image_paths(package)[0]
 
 
 def require_facebook_credentials() -> tuple[str, str, str]:
@@ -152,8 +166,9 @@ def run_dry_run(
     if not caption:
         raise ValueError("Facebook caption is empty.")
 
-    image_path = resolve_image_path(package)
-    mime, size = _validate_photo_file(image_path)
+    image_paths = resolve_image_paths(package)
+    validated_slides = [_validate_photo_file(p) for p in image_paths]
+    total_bytes = sum(size for _, size in validated_slides)
 
     page_id = _env("FB_PAGE_ID")
     if page_id:
@@ -166,7 +181,9 @@ def run_dry_run(
     print(f"  Topic:       {package.get('source_topic', {}).get('title', 'Untitled')}")
     print(f"  Fingerprint: {fingerprint[:16]}...")
     print(f"  Ledger:      status={status}, allowed={allowed}")
-    print(f"  Image:       {image_path.name} ({mime}, {size} bytes)")
+    print(f"  Slides:      {len(image_paths)} validated ({total_bytes} bytes total)")
+    for idx, (path, (mime, size)) in enumerate(zip(image_paths, validated_slides), 1):
+        print(f"    [{idx}] {path.name} ({mime}, {size} bytes)")
     print(f"  Caption len: {len(caption)} chars")
     return 0
 
@@ -238,8 +255,9 @@ def run_publish(
     if not caption:
         print("Refusing to publish: Facebook caption is empty.")
         return 1
-    image_path = resolve_image_path(package)
-    _validate_photo_file(image_path)
+    image_paths = resolve_image_paths(package)
+    for image_path in image_paths:
+        _validate_photo_file(image_path)
 
     page_id, token, api_version = require_facebook_credentials()
     client = (
@@ -278,7 +296,7 @@ def run_publish(
     checkpoint_git_state(f"Claim Facebook post {fingerprint[:12]}")
 
     try:
-        result = client.publish_photo(image_path, caption, published=True)
+        result = client.publish_multi_photo(image_paths, caption)
     except FacebookGraphError as exc:
         safe_err = redact_secret(str(exc), token)
         outcome_status = "failed" if exc.is_definite_non_publish else "unknown"

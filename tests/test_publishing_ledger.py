@@ -16,13 +16,21 @@ def _sample_package(headline: str = "Headline A", generated_at: str = "2026-12-1
         "generated_at": generated_at,
         "source_topic": {"title": "Test Topic Title"},
         "facebook": {
-            "hook": "Hook text",
-            "body": "Body text",
-            "cta": "CTA question?",
+            "caption": "Caption text",
             "hashtags": ["#AI", "#Tech"],
-            "card_headline": headline,
-            "card_subtext": "Subtext summary",
-            "image_path": "data/publishing/media/facebook_card.png",
+            "slides": [
+                {"headline": headline, "body": "Slide 1 body"},
+                {"headline": "Slide 2", "body": "Slide 2 body"},
+                {"headline": "Slide 3", "body": "Slide 3 body"},
+                {"headline": "Slide 4", "body": "Slide 4 body"},
+            ],
+            "image_paths": [
+                "data/publishing/carousel/slide_01.png",
+                "data/publishing/carousel/slide_02.png",
+                "data/publishing/carousel/slide_03.png",
+                "data/publishing/carousel/slide_04.png",
+            ],
+            "image_path": "data/publishing/carousel/slide_01.png",
         },
     }
 
@@ -32,9 +40,10 @@ class TestPublishingLedger(unittest.TestCase):
         p1 = _sample_package(generated_at="2026-12-11T10:00:00+00:00")
         p2 = _sample_package(generated_at="2026-12-12T10:00:00+00:00")
         p2["facebook"]["image_path"] = "/tmp/other_card.png"
+        p2["facebook"]["image_paths"] = ["/tmp/other_1.png"]
         self.assertEqual(pl.content_fingerprint(p1), pl.content_fingerprint(p2))
 
-        p3 = _sample_package(headline="Different Headline")
+        p3 = _sample_package(headline="Different Slide Headline")
         self.assertNotEqual(pl.content_fingerprint(p1), pl.content_fingerprint(p3))
 
     def test_blocking_and_retry_statuses(self) -> None:

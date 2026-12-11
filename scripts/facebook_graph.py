@@ -1,11 +1,13 @@
 """Direct Meta Graph API client for Facebook Page publishing (no Zapier)."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import json
 import requests
 from PIL import Image, UnidentifiedImageError
 
@@ -422,6 +424,142 @@ class FacebookGraphClient:
             "external_id": external_id,
             "permalink": permalink,
             "raw_keys": sorted(payload.keys()),
+        }
+
+    def publish_multi_photo(
+        self,
+        image_paths: list[Path],
+        caption: str,
+    ) -> dict[str, Any]:
+        """Publish 1 or more photos as a single Facebook Page post (carousel-style)."""
+        if not image_paths:
+            raise FacebookGraphError(
+                "At least one image path is required to publish.",
+                is_definite_non_publish=True,
+            )
+        clean_caption = (caption or "").strip()
+        if not clean_caption:
+            raise FacebookGraphError(
+                "Caption cannot be empty.",
+                is_definite_non_publish=True,
+            )
+        if len(clean_caption) > MAX_CAPTION_LENGTH:
+            raise FacebookGraphError(
+                f"Caption exceeds {MAX_CAPTION_LENGTH} characters ({len(clean_caption)}).",
+                is_definite_non_publish=True,
+            )
+
+        validated = [(p, *_validate_photo_file(p)) for p in image_paths]
+        if len(validated) == 1:
+            return self.publish_photo(validated[0][0], clean_caption, published=True)
+
+        photo_ids: list[str] = []
+        photos_url = self._url(f"{self.page_id}/photos")
+        for path, mime, _ in validated:
+            try:
+                with path.open("rb") as fh:
+                    resp = self.session.post(
+                        photos_url,
+                        headers=self._headers(),
+                        data={"published": "false"},
+                        files={"source": (path.name, fh, mime)},
+                        timeout=self.timeout,
+                    )
+            except requests.RequestException as exc:
+                raise FacebookGraphError(
+                    redact_secret(
+                        f"Network error uploading slide {path.name} ({type(exc).__name__}): {exc}",
+                        self.page_access_token,
+                    ),
+                    is_transient=True,
+                    is_definite_non_publish=False,
+                ) from exc
+
+            if not resp.ok:
+                raise _parse_graph_error(
+                    resp,
+                    self.page_access_token,
+                    default_message=f"Failed to upload slide {path.name}",
+                )
+            try:
+                upload_payload = resp.json()
+            except ValueError as exc:
+                raise FacebookGraphError(
+                    f"Meta Graph API returned non-JSON response for slide {path.name}.",
+                    status_code=resp.status_code,
+                    is_definite_non_publish=True,
+                ) from exc
+
+            pid = str((upload_payload or {}).get("id") or "").strip() if isinstance(upload_payload, dict) else ""
+            if not pid:
+                raise FacebookGraphError(
+                    f"Meta Graph API did not return a photo 'id' for slide {path.name}.",
+                    status_code=resp.status_code,
+                    is_definite_non_publish=True,
+                )
+            photo_ids.append(pid)
+
+        feed_data: dict[str, str] = {"message": clean_caption}
+        for idx, pid in enumerate(photo_ids):
+            feed_data[f"attached_media[{idx}]"] = json.dumps({"media_fbid": pid})
+
+        feed_url = self._url(f"{self.page_id}/feed")
+        try:
+            feed_resp = self.session.post(
+                feed_url,
+                headers=self._headers(),
+                data=feed_data,
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise FacebookGraphError(
+                redact_secret(
+                    f"Network error publishing multi-photo feed post ({type(exc).__name__}): {exc}",
+                    self.page_access_token,
+                ),
+                is_transient=True,
+                is_definite_non_publish=False,
+            ) from exc
+
+        if not feed_resp.ok:
+            raise _parse_graph_error(
+                feed_resp,
+                self.page_access_token,
+                default_message="Failed to publish multi-photo Facebook Page post",
+            )
+
+        try:
+            feed_payload = feed_resp.json()
+        except ValueError as exc:
+            raise FacebookGraphError(
+                "Meta Graph API returned non-JSON response after /feed publish.",
+                status_code=feed_resp.status_code,
+                is_definite_non_publish=False,
+            ) from exc
+
+        if not isinstance(feed_payload, dict):
+            raise FacebookGraphError(
+                "Meta Graph API returned an invalid response object after /feed publish.",
+                status_code=feed_resp.status_code,
+                is_definite_non_publish=False,
+            )
+
+        post_id = str(feed_payload.get("id") or "").strip()
+        if not post_id:
+            raise FacebookGraphError(
+                "Meta Graph API /feed response did not include post 'id'.",
+                status_code=feed_resp.status_code,
+                is_definite_non_publish=False,
+            )
+
+        permalink = build_post_permalink(self.page_id, post_id, photo_ids[0])
+        return {
+            "photo_ids": photo_ids,
+            "photo_id": photo_ids[0],
+            "post_id": post_id,
+            "external_id": post_id,
+            "permalink": permalink,
+            "raw_keys": sorted(feed_payload.keys()),
         }
 
 

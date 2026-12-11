@@ -59,7 +59,7 @@ jobs:
           FB_APP_SECRET: ${{ secrets.FB_APP_SECRET }}
         run: python scripts/publish_facebook.py --check-auth
 
-      - name: Generate Facebook post copy and 1080x1350 visual card
+      - name: Generate 4-slide Instagram-style editorial carousel and Facebook copy
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
