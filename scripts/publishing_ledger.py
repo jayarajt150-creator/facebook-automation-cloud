@@ -9,7 +9,7 @@ import hashlib
 import json
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +18,37 @@ LEDGER_PATH = ROOT / "data" / "publishing" / "publishing_ledger.json"
 PLATFORMS = ("facebook",)
 BLOCKING_STATUSES = {"in_progress", "submitted", "succeeded", "unknown"}
 VALID_OUTCOME_STATUSES = {"pending", "in_progress", "submitted", "succeeded", "unknown", "failed"}
+VALID_SLOTS = ("am", "pm")
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+SLOT_RETENTION_DAYS = 60
 
 
 def utc_now() -> str:
     """Return the current UTC timestamp in ISO-8601 format."""
     return datetime.now(timezone.utc).isoformat()
+
+
+def ist_now() -> datetime:
+    """Return the current time in India Standard Time (UTC+05:30)."""
+    return datetime.now(IST_TZ)
+
+
+def normalize_slot(slot: str | None, now: datetime | None = None) -> str:
+    """Return a validated `am`/`pm` slot, deriving it from IST time when unset or 'auto'."""
+    value = (slot or "").strip().lower()
+    if value in VALID_SLOTS:
+        return value
+    if value not in {"", "auto"}:
+        raise ValueError(f"PUBLISH_SLOT must be 'am', 'pm', or 'auto'; got {slot!r}.")
+    moment = (now or datetime.now(timezone.utc)).astimezone(IST_TZ)
+    return "am" if moment.hour < 12 else "pm"
+
+
+def slot_id(slot: str | None = None, now: datetime | None = None) -> str:
+    """Return the idempotency key for a publish slot, e.g. `2026-12-13:am`."""
+    resolved_slot = normalize_slot(slot, now)
+    moment = (now or datetime.now(timezone.utc)).astimezone(IST_TZ)
+    return f"{moment.date().isoformat()}:{resolved_slot}"
 
 
 def _canonical_json(value: Any) -> str:
@@ -214,3 +240,102 @@ def recent_topic_titles(ledger: dict[str, Any]) -> set[str]:
         if isinstance(title, str) and title.strip():
             titles.add(" ".join(title.strip().lower().split()))
     return titles
+
+
+def _schedule_map(ledger: dict[str, Any]) -> dict[str, Any]:
+    schedule = ledger.get("schedule")
+    if not isinstance(schedule, dict):
+        schedule = {}
+        ledger["schedule"] = schedule
+    return schedule
+
+
+def prune_slots(ledger: dict[str, Any], *, keep_days: int = SLOT_RETENTION_DAYS, now: datetime | None = None) -> int:
+    """Drop slot claims older than `keep_days`; return the number removed."""
+    schedule = _schedule_map(ledger)
+    cutoff = ((now or datetime.now(timezone.utc)).astimezone(IST_TZ).date() - timedelta(days=keep_days)).isoformat()
+    stale = [
+        key
+        for key in schedule
+        if isinstance(key, str) and ":" in key and key.split(":", 1)[0] < cutoff
+    ]
+    for key in stale:
+        schedule.pop(key, None)
+    return len(stale)
+
+
+def slot_publish_readiness(
+    ledger: dict[str, Any],
+    slot: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, str, str]:
+    """Check whether the current IST publish slot is still free.
+
+    Returns `(allowed, status, slot_key)`. One post per slot: `am` and `pm`
+    both allow a daily post, while a second run in the same slot is blocked.
+    """
+    key = slot_id(slot, now)
+    entry = _schedule_map(ledger).get(key)
+    if not isinstance(entry, dict):
+        return True, "pending", key
+    status = str(entry.get("status") or "pending").lower()
+    if status in BLOCKING_STATUSES:
+        return False, status, key
+    if status in {"pending", "failed"}:
+        return True, status, key
+    return False, status, key
+
+
+def claim_slot(
+    ledger: dict[str, Any],
+    fingerprint: str,
+    *,
+    slot: str | None = None,
+    run_url: str | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Reserve the current IST publish slot before calling Meta Graph API."""
+    allowed, status, key = slot_publish_readiness(ledger, slot, now=now)
+    if not allowed:
+        raise RuntimeError(f"Cannot claim publish slot {key}: status is '{status}'.")
+
+    prune_slots(ledger, now=now)
+    timestamp = utc_now()
+    entry = _schedule_map(ledger).setdefault(key, {})
+    entry["status"] = "in_progress"
+    entry["fingerprint"] = fingerprint
+    entry["claimed_at"] = timestamp
+    entry["updated_at"] = timestamp
+    entry.pop("error", None)
+    if run_url:
+        entry["run_url"] = str(run_url)
+    return key
+
+
+def record_slot_outcome(
+    ledger: dict[str, Any],
+    key: str,
+    *,
+    status: str,
+    external_id: str | None = None,
+    permalink: str | None = None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    """Update the slot claim with the final publishing outcome."""
+    normalized = status.strip().lower()
+    if normalized not in VALID_OUTCOME_STATUSES:
+        raise ValueError(f"Unsupported slot outcome status: {status}")
+
+    entry = _schedule_map(ledger).setdefault(key, {})
+    entry["status"] = normalized
+    entry["updated_at"] = utc_now()
+    if external_id:
+        entry["external_id"] = str(external_id)
+    if permalink:
+        entry["permalink"] = str(permalink)
+    if error:
+        entry["error"] = " ".join(str(error).split())[:500]
+    elif normalized in {"submitted", "succeeded"}:
+        entry.pop("error", None)
+    return entry

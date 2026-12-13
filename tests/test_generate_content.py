@@ -11,7 +11,6 @@ from unittest.mock import patch
 from PIL import Image
 
 import generate_content as gc
-import publishing_ledger as pl
 
 
 class TestGenerateContent(unittest.TestCase):
@@ -49,6 +48,7 @@ class TestGenerateContent(unittest.TestCase):
             pkg = json.loads(content_file.read_text(encoding="utf-8"))
             self.assertTrue(pkg["dry_run"])
             self.assertEqual(pkg["status"], "generated_not_published")
+            self.assertIn(pkg["publish_slot"], {"am", "pm"})
 
             fb = pkg["facebook"]
             self.assertEqual(len(fb["image_paths"]), 1)
@@ -159,6 +159,78 @@ class TestGenerateContent(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             gc._validate_topic(cliche_topic, set())
+
+    def test_photo_relevance_rejects_unrelated_stock(self) -> None:
+        candidates = [
+            ("https://example.com/soldiers.jpg", "soldiers standing in formation waiting"),
+            ("https://example.com/wrong.jpg", "military training field"),
+            ("https://example.com/phone.jpg", "person waiting with a phone in hand"),
+        ]
+        ranked = gc._rank_photo_candidates("waiting person phone", candidates)
+        self.assertEqual(ranked, ["https://example.com/phone.jpg"])
+
+        # A single-word query only needs that word in the metadata.
+        self.assertTrue(gc._photo_is_relevant("submarine", "submarine at sea"))
+        self.assertFalse(gc._photo_is_relevant("submarine", "soldiers standing"))
+
+        # Two-word queries need both nouns, so a partial match is rejected.
+        self.assertFalse(gc._photo_is_relevant("gaming controller", "gaming keyboard"))
+        self.assertTrue(gc._photo_is_relevant("gaming controller", "gaming controller on desk"))
+
+    def test_failed_entries_release_topic_for_regeneration(self) -> None:
+        history = [
+            {"topic_title": "Failed Topic", "status": "failed", "source_urls": ["https://example.com/failed"]},
+            {"topic_title": "Posted Topic", "status": "submitted", "source_urls": ["https://example.com/posted"]},
+        ]
+        ledger = {
+            "items": {
+                "a": {
+                    "source_topic": "Ledger Failed Topic",
+                    "source_urls": ["https://example.com/ledger-failed"],
+                    "platforms": {"facebook": {"status": "failed"}},
+                },
+                "b": {
+                    "source_topic": "Ledger Posted Topic",
+                    "platforms": {"facebook": {"status": "submitted"}},
+                },
+            }
+        }
+        used, _, _ = gc.collect_used_topics(history, ledger)
+        self.assertNotIn("failed topic", used)
+        self.assertNotIn("ledger failed topic", used)
+        self.assertIn("posted topic", used)
+        self.assertIn("ledger posted topic", used)
+
+        used_urls = gc.collect_used_urls(history, ledger)
+        self.assertNotIn("example.com/failed", used_urls)
+        self.assertIn("example.com/posted", used_urls)
+
+    def test_morning_slot_never_mirrors_instagram(self) -> None:
+        ig_entry = {
+            "topic_title": "Mirrored Topic",
+            "content_pillar": "AI FRONTIER",
+            "generated_at": "2026-12-13T15:00:00+00:00",
+            "source_urls": ["https://example.com/mirror"],
+        }
+        morning = datetime(2026, 12, 13, 9, 0, tzinfo=gc.IST_TZ)  # Sunday sync day, am slot
+        evening = datetime(2026, 12, 13, 17, 0, tzinfo=gc.IST_TZ)
+
+        with (
+            patch.object(gc, "ist_now", return_value=morning),
+            patch.object(gc, "fetch_instagram_history", return_value=[ig_entry]),
+        ):
+            entry, history = gc.resolve_instagram_mirror_entry(set(), set(), slot="am")
+            self.assertIsNone(entry)
+            self.assertEqual(len(history), 1)
+
+        with (
+            patch.object(gc, "ist_now", return_value=evening),
+            patch.object(gc, "fetch_instagram_history", return_value=[ig_entry]),
+        ):
+            entry, _ = gc.resolve_instagram_mirror_entry(set(), set(), slot="pm")
+            self.assertIsNotNone(entry)
+            assert entry is not None
+            self.assertEqual(entry["topic_title"], "Mirrored Topic")
 
     def test_post_gemini_discovers_models_on_404(self) -> None:
         with (

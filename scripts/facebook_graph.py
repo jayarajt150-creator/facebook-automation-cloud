@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import json
 import requests
 from PIL import Image, UnidentifiedImageError
 

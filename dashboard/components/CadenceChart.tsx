@@ -35,7 +35,7 @@ export function CadenceChart({ days }: CadenceChartProps) {
         <div>
           <h2 className="panel-title">14-day publishing cadence</h2>
           <span className="panel-subtitle">
-            Daily 17:00 IST runs split by topic source
+            Daily 09:00 + 17:00 IST runs split by topic source
           </span>
         </div>
         <div className="chart-header-right">

@@ -181,3 +181,89 @@ class TestPublishFacebook(unittest.TestCase):
                 )
                 self.assertEqual(code3, 1)
                 self.assertEqual(mock_client.publish_multi_photo.call_count, 2)
+
+    def test_same_slot_blocks_new_content_and_next_slot_allows_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ledger_path = root / "publishing_ledger.json"
+            result_path = root / "last_publish_result.json"
+
+            mock_client = MagicMock(spec=fg.FacebookGraphClient)
+            mock_client.verify_page_access.return_value = {"id": "102345678901234", "name": "My Page"}
+            mock_client.publish_multi_photo.return_value = {
+                "photo_id": "991",
+                "post_id": "102345678901234_999",
+                "external_id": "102345678901234_999",
+                "permalink": "https://www.facebook.com/102345678901234/posts/999",
+            }
+
+            env = {
+                "ALLOW_FACEBOOK_PUBLISHING": "YES",
+                "FB_PAGE_ID": "102345678901234",
+                "FB_PAGE_ACCESS_TOKEN": "EAAB_FAKE_TOKEN",
+                "SKIP_GIT_CHECKPOINT": "1",
+            }
+            pkg_am, _ = _write_test_package(root, dry_run=False)
+            with patch.dict(os.environ, env, clear=False):
+                self.assertEqual(
+                    pf.run_publish(
+                        package_file=pkg_am,
+                        ledger_path=ledger_path,
+                        result_file=result_path,
+                        client_factory=lambda *_: mock_client,
+                        slot="am",
+                    ),
+                    0,
+                )
+
+                # A brand-new topic in the same morning slot must not post.
+                other = root / "other"
+                other.mkdir()
+                pkg_dup, _ = _write_test_package(other, dry_run=False)
+                data = json.loads(pkg_dup.read_text(encoding="utf-8"))
+                data["source_topic"]["title"] = "Different Topic"
+                data["facebook"]["hook"] = "Different hook"
+                data["facebook"]["caption"] = "Different hook\n\nBody\n\nCTA"
+                pkg_dup.write_text(json.dumps(data), encoding="utf-8")
+
+                self.assertEqual(
+                    pf.run_publish(
+                        package_file=pkg_dup,
+                        ledger_path=ledger_path,
+                        result_file=result_path,
+                        client_factory=lambda *_: mock_client,
+                        slot="am",
+                    ),
+                    0,
+                )
+                self.assertEqual(mock_client.publish_multi_photo.call_count, 1)
+
+                # Evening slot on the same day may publish.
+                self.assertEqual(
+                    pf.run_publish(
+                        package_file=pkg_dup,
+                        ledger_path=ledger_path,
+                        result_file=result_path,
+                        client_factory=lambda *_: mock_client,
+                        slot="pm",
+                    ),
+                    0,
+                )
+                self.assertEqual(mock_client.publish_multi_photo.call_count, 2)
+                ledger = pl.load_ledger(ledger_path)
+                self.assertEqual(ledger["schedule"][f"{pl.ist_now().date().isoformat()}:am"]["status"], "submitted")
+                self.assertEqual(ledger["schedule"][f"{pl.ist_now().date().isoformat()}:pm"]["status"], "submitted")
+
+    def test_history_entry_marked_failed_then_submitted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            history_path = root / "content_history.json"
+            history_path.write_text(
+                json.dumps([{"topic_title": "Topic A", "status": "generated_not_published"}]),
+                encoding="utf-8",
+            )
+            self.assertTrue(pf.mark_history_status("Topic A", "failed", path=history_path, fingerprint="abc"))
+            entries = json.loads(history_path.read_text(encoding="utf-8"))
+            self.assertEqual(entries[0]["status"], "failed")
+            self.assertEqual(entries[0]["content_fingerprint"], "abc")
+            self.assertFalse(pf.mark_history_status("Missing Topic", "failed", path=history_path))

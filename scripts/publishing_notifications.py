@@ -8,10 +8,9 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any
 
-from publishing_ledger import LEDGER_PATH, load_ledger
+from publishing_ledger import LEDGER_PATH, ist_now, load_ledger
 
 
 def latest_facebook_entry(ledger: dict[str, Any]) -> dict[str, Any] | None:
@@ -83,6 +82,15 @@ def format_status_summary(
             "",
             f"Attention: {unresolved} ledger attempt(s) are in UNKNOWN or IN_PROGRESS status and need manual verification.",
         ])
+
+    today = ist_now().date().isoformat()
+    schedule = ledger.get("schedule") if isinstance(ledger.get("schedule"), dict) else {}
+    slot_bits = []
+    for slot in ("am", "pm"):
+        value = schedule.get(f"{today}:{slot}")
+        status = str(value.get("status") or "pending").upper() if isinstance(value, dict) else "PENDING"
+        slot_bits.append(f"{slot}={status}")
+    lines.extend(["", f"Today's IST slots: {' | '.join(slot_bits)}"])
 
     if run_url:
         lines.extend(["", f"Workflow run: {run_url}"])
