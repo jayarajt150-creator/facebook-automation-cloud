@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -28,14 +27,10 @@ from facebook_graph import (
 from publishing_ledger import (
     LEDGER_PATH,
     claim_facebook,
-    claim_slot,
     load_ledger,
-    normalize_slot,
     publish_readiness,
     record_outcome,
-    record_slot_outcome,
     save_ledger,
-    slot_publish_readiness,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,55 +117,6 @@ def _run_git(args: list[str], *, check: bool = True) -> subprocess.CompletedProc
     )
 
 
-def _normalize_title(value: Any) -> str:
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).split())
-
-
-def mark_history_status(
-    topic_title: str,
-    status: str,
-    *,
-    path: Path = CONTENT_HISTORY_PATH,
-    fingerprint: str | None = None,
-) -> bool:
-    """Update the content-history entry for a topic so dedup reflects the real outcome.
-
-    Failed topics are released for regeneration; published topics stay blocked.
-    """
-    normalized = _normalize_title(topic_title)
-    if not normalized or not path.is_file():
-        return False
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return False
-
-    if isinstance(payload, dict) and isinstance(payload.get("topics"), list):
-        entries = payload["topics"]
-    elif isinstance(payload, list):
-        entries = payload
-    else:
-        return False
-
-    changed = False
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        title = entry.get("topic_title") or entry.get("title")
-        if _normalize_title(title) != normalized:
-            continue
-        if entry.get("status") != status:
-            entry["status"] = status
-            changed = True
-        if fingerprint and entry.get("content_fingerprint") != fingerprint:
-            entry["content_fingerprint"] = fingerprint
-            changed = True
-
-    if changed:
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return changed
-
-
 def checkpoint_git_state(commit_message: str) -> None:
     """Commit and push updated ledger and content history to origin/main."""
     if _env("SKIP_GIT_CHECKPOINT") == "1":
@@ -209,21 +155,10 @@ def checkpoint_git_state(commit_message: str) -> None:
     raise RuntimeError(f"Failed to push ledger checkpoint to origin/main: {last_err[:300]}")
 
 
-def _checkpoint_or_log(message: str) -> bool:
-    """Checkpoint the ledger; return False with a clean message instead of a traceback."""
-    try:
-        checkpoint_git_state(message)
-    except RuntimeError as exc:
-        print(f"ERROR: {exc}")
-        return False
-    return True
-
-
 def run_dry_run(
     *,
     package_file: Path = PACKAGE_FILE,
     ledger_path: Path = LEDGER_PATH,
-    slot: str | None = None,
 ) -> int:
     package = load_package(package_file)
     fb = package["facebook"]
@@ -241,14 +176,11 @@ def run_dry_run(
 
     ledger = load_ledger(ledger_path)
     allowed, status, fingerprint = publish_readiness(ledger, package)
-    resolved_slot = normalize_slot(slot or _env("PUBLISH_SLOT"))
-    slot_allowed, slot_status, slot_key = slot_publish_readiness(ledger, resolved_slot)
 
     print("Dry-run payload validation PASSED:")
     print(f"  Topic:       {package.get('source_topic', {}).get('title', 'Untitled')}")
     print(f"  Fingerprint: {fingerprint[:16]}...")
     print(f"  Ledger:      status={status}, allowed={allowed}")
-    print(f"  Slot:        {slot_key} (status={slot_status}, allowed={slot_allowed})")
     print(f"  Slides:      {len(image_paths)} validated ({total_bytes} bytes total)")
     for idx, (path, (mime, size)) in enumerate(zip(image_paths, validated_slides), 1):
         print(f"    [{idx}] {path.name} ({mime}, {size} bytes)")
@@ -308,7 +240,6 @@ def run_publish(
     ledger_path: Path = LEDGER_PATH,
     result_file: Path = LAST_RESULT_FILE,
     client_factory: Any = None,
-    slot: str | None = None,
 ) -> int:
     if _env("ALLOW_FACEBOOK_PUBLISHING") != "YES":
         print("Refusing to publish: ALLOW_FACEBOOK_PUBLISHING must equal 'YES'.")
@@ -328,12 +259,6 @@ def run_publish(
     for image_path in image_paths:
         _validate_photo_file(image_path)
 
-    try:
-        resolved_slot = normalize_slot(slot or _env("PUBLISH_SLOT"))
-    except ValueError as exc:
-        print(f"Refusing to publish: {exc}")
-        return 1
-
     page_id, token, api_version = require_facebook_credentials()
     client = (
         client_factory(page_id, token, api_version)
@@ -351,20 +276,6 @@ def run_publish(
         return 1
 
     ledger = load_ledger(ledger_path)
-    topic_title = str((package.get("source_topic") or {}).get("title") or "")
-
-    slot_allowed, slot_status, slot_key = slot_publish_readiness(ledger, resolved_slot)
-    if not slot_allowed:
-        if slot_status in {"submitted", "succeeded"}:
-            print(f"Duplicate protection: publish slot {slot_key} already posted (status '{slot_status}'). Skipping.")
-            return 0
-        print(
-            f"Refusing to auto-retry publish slot {slot_key} because status is '{slot_status}'. "
-            "Check your Facebook Page, then update the 'schedule' entry in "
-            "data/publishing/publishing_ledger.json to 'succeeded' or 'failed'."
-        )
-        return 1
-
     allowed, status, fingerprint = publish_readiness(ledger, package)
     if not allowed:
         if status in {"submitted", "succeeded"}:
@@ -381,23 +292,8 @@ def run_publish(
 
     run_url = _env("GITHUB_RUN_URL") or None
     fingerprint, _ = claim_facebook(ledger, package, run_url=run_url)
-    claim_slot(ledger, fingerprint, slot=resolved_slot, run_url=run_url)
     save_ledger(ledger, ledger_path)
-    if not _checkpoint_or_log(f"Claim Facebook post {fingerprint[:12]} ({slot_key})"):
-        record_outcome(
-            ledger,
-            fingerprint,
-            status="failed",
-            error="Ledger checkpoint failed before publishing; no Graph API call was made.",
-        )
-        record_slot_outcome(
-            ledger,
-            slot_key,
-            status="failed",
-            error="Ledger checkpoint failed before publishing; no Graph API call was made.",
-        )
-        save_ledger(ledger, ledger_path)
-        return 1
+    checkpoint_git_state(f"Claim Facebook post {fingerprint[:12]}")
 
     try:
         result = client.publish_multi_photo(image_paths, caption)
@@ -405,19 +301,15 @@ def run_publish(
         safe_err = redact_secret(str(exc), token)
         outcome_status = "failed" if exc.is_definite_non_publish else "unknown"
         record_outcome(ledger, fingerprint, status=outcome_status, error=safe_err)
-        record_slot_outcome(ledger, slot_key, status=outcome_status, error=safe_err)
-        if outcome_status == "failed":
-            mark_history_status(topic_title, "failed", fingerprint=fingerprint)
         save_ledger(ledger, ledger_path)
-        _checkpoint_or_log(f"Record Facebook {outcome_status} for {fingerprint[:12]}")
+        checkpoint_git_state(f"Record Facebook {outcome_status} for {fingerprint[:12]}")
         print(f"ERROR: Facebook publish failed ({outcome_status}): {safe_err}")
         return 1
     except Exception as exc:
         safe_err = redact_secret(f"{type(exc).__name__}: {exc}", token)
         record_outcome(ledger, fingerprint, status="unknown", error=safe_err)
-        record_slot_outcome(ledger, slot_key, status="unknown", error=safe_err)
         save_ledger(ledger, ledger_path)
-        _checkpoint_or_log(f"Record Facebook unknown outcome for {fingerprint[:12]}")
+        checkpoint_git_state(f"Record Facebook unknown outcome for {fingerprint[:12]}")
         print(f"ERROR: Unexpected failure during Facebook publish: {safe_err}")
         return 1
 
@@ -429,23 +321,15 @@ def run_publish(
         photo_id=result.get("photo_id"),
         permalink=result.get("permalink"),
     )
-    record_slot_outcome(
-        ledger,
-        slot_key,
-        status="submitted",
-        external_id=result.get("external_id"),
-        permalink=result.get("permalink"),
-    )
-    mark_history_status(topic_title, "submitted", fingerprint=fingerprint)
     save_ledger(ledger, ledger_path)
-    _checkpoint_or_log(f"Record Facebook publish {fingerprint[:12]}")
+    checkpoint_git_state(f"Record Facebook publish {fingerprint[:12]}")
 
     result_file.parent.mkdir(parents=True, exist_ok=True)
     result_file.write_text(
-        json.dumps({"fingerprint": fingerprint, "slot": slot_key, **result}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps({"fingerprint": fingerprint, **result}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"Published Facebook Page photo post for slot {slot_key}! ID={result.get('external_id')}")
+    print(f"Published Facebook Page photo post! ID={result.get('external_id')}")
     if result.get("permalink"):
         print(f"Permalink: {result['permalink']}")
     return 0
@@ -457,19 +341,13 @@ def main() -> int:
     group.add_argument("--dry-run", action="store_true", help="Validate generated package without Graph API calls.")
     group.add_argument("--check-auth", action="store_true", help="Verify Facebook Page token and permissions.")
     group.add_argument("--publish", action="store_true", help="Publish generated photo post to Facebook Page.")
-    parser.add_argument(
-        "--slot",
-        choices=("am", "pm", "auto"),
-        default="auto",
-        help="Publish slot for idempotency (09:00 vs 17:00 IST). Defaults to PUBLISH_SLOT or IST clock.",
-    )
     args = parser.parse_args()
 
     if args.dry_run:
-        return run_dry_run(slot=args.slot)
+        return run_dry_run()
     if args.check_auth:
         return run_check_auth()
-    return run_publish(slot=args.slot)
+    return run_publish()
 
 
 if __name__ == "__main__":

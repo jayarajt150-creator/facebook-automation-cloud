@@ -1,12 +1,8 @@
 name: Publish Facebook Post
 
 on:
-  # Two posts per IST day: 09:00 (am) and 17:00 (pm). GitHub cron is a
-  # backstop; cron-job.org can dispatch the same slots at the exact minute.
-  # Slot-level ledger claims make delayed or duplicate triggers safe.
-  schedule:
-    - cron: '30 3 * * *'   # 09:00 IST (am slot)
-    - cron: '30 11 * * *'  # 17:00 IST (pm slot)
+  # Daily 5:00 PM IST scheduling is driven externally via cron-job.org calling workflow_dispatch
+  # to avoid duplicate runs or delays from GitHub Actions' built-in cron scheduler.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -25,19 +21,10 @@ on:
         type: boolean
         default: false
       mirror_instagram_topic:
-        description: Force mirroring the latest unposted topic from social-media-automation-cloud
+        description: Force mirroring the latest unposted topic from social-media-automation-cloud (automatic on Sun/Tue/Thu)
         required: false
         type: boolean
         default: false
-      slot:
-        description: Publish slot used for duplicate protection
-        required: false
-        type: choice
-        options:
-          - auto
-          - am
-          - pm
-        default: auto
 
 concurrency:
   group: facebook-publishing-main
@@ -58,25 +45,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve publish slot
-        id: slot
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_SLOT: ${{ inputs.slot }}
-          SCHEDULE_CRON: ${{ github.event.schedule }}
-        run: |
-          slot="auto"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_SLOT" ]; then
-            slot="$INPUT_SLOT"
-          elif [ "$EVENT_NAME" = "schedule" ]; then
-            case "$SCHEDULE_CRON" in
-              "30 3 * * *") slot="am" ;;
-              "30 11 * * *") slot="pm" ;;
-            esac
-          fi
-          echo "slot=$slot" >> "$GITHUB_OUTPUT"
-          echo "Publish slot: $slot"
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -85,22 +53,6 @@ jobs:
 
       - name: Install dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
-
-      - name: Check whether this publish slot is already posted
-        id: slotcheck
-        env:
-          PUBLISH_SLOT: ${{ steps.slot.outputs.slot }}
-        run: |
-          python - <<'PY'
-          import os
-          from publishing_ledger import load_ledger, slot_publish_readiness
-
-          allowed, status, key = slot_publish_readiness(load_ledger(), os.environ.get("PUBLISH_SLOT"))
-          print(f"Slot {key}: status={status}, allowed={allowed}")
-          posted = (not allowed) and status in {"submitted", "succeeded"}
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
-              handle.write(f"posted={'true' if posted else 'false'}\n")
-          PY
 
       - name: Check Facebook Page authentication
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.check_facebook_auth }}
@@ -113,7 +65,6 @@ jobs:
         run: python scripts/publish_facebook.py --check-auth
 
       - name: Generate single 1080x1350 editorial Facebook poster and copy
-        if: ${{ steps.slotcheck.outputs.posted != 'true' || github.event_name == 'workflow_dispatch' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
@@ -126,10 +77,12 @@ jobs:
           CONTENT_PILLARS_JSON: ${{ vars.CONTENT_PILLARS_JSON }}
           MIRROR_INSTAGRAM_TOPIC: ${{ inputs.mirror_instagram_topic }}
           INSTAGRAM_SOURCE_REPO: ${{ vars.INSTAGRAM_SOURCE_REPO }}
-          PUBLISH_SLOT: ${{ steps.slot.outputs.slot }}
+          EVENT_NAME: ${{ github.event_name }}
           DRY_RUN_INPUT: ${{ inputs.dry_run }}
         run: |
-          if [ "$DRY_RUN_INPUT" = "true" ]; then
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            python scripts/generate_content.py
+          elif [ "$DRY_RUN_INPUT" = "true" ]; then
             python scripts/generate_content.py --dry-run
           else
             python scripts/generate_content.py
@@ -142,19 +95,17 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && (!inputs.publish_to_facebook || inputs.dry_run) }}
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
-          PUBLISH_SLOT: ${{ steps.slot.outputs.slot }}
-        run: python scripts/publish_facebook.py --dry-run --slot "$PUBLISH_SLOT"
+        run: python scripts/publish_facebook.py --dry-run
 
       - name: Publish directly to Facebook Page via Meta Graph API
-        if: ${{ steps.slotcheck.outputs.posted != 'true' && (github.event_name == 'schedule' || (inputs.publish_to_facebook && !inputs.dry_run)) }}
+        if: ${{ github.event_name == 'schedule' || (inputs.publish_to_facebook && !inputs.dry_run) }}
         env:
           ALLOW_FACEBOOK_PUBLISHING: "YES"
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
           FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
           FB_GRAPH_API_VERSION: ${{ vars.FB_GRAPH_API_VERSION }}
-          PUBLISH_SLOT: ${{ steps.slot.outputs.slot }}
           GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python scripts/publish_facebook.py --publish --slot "$PUBLISH_SLOT"
+        run: python scripts/publish_facebook.py --publish
 
       - name: Add publishing status to workflow summary
         if: ${{ always() && (github.event_name == 'schedule' || inputs.publish_to_facebook) }}

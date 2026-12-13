@@ -356,7 +356,7 @@ export function DashboardApp() {
 
         <div className="sidebar-footer">
           <div className="sidebar-footer-line">Meta Graph API v22.0</div>
-          <div className="sidebar-footer-line mono">Daily 09:00 + 17:00 IST</div>
+          <div className="sidebar-footer-line mono">Daily 17:00 IST</div>
           <div className="sidebar-credit">Styled with unslop by @heydamir</div>
         </div>
       </aside>
@@ -435,7 +435,7 @@ export function DashboardApp() {
                         <div>
                           <h2 className="panel-title">Weekly run sheet</h2>
                           <span className="panel-subtitle">
-                            Triggered daily at 09:00 and 17:00 IST (GitHub cron or cron-job.org)
+                            Triggered daily at 17:00 IST via cron-job.org
                           </span>
                         </div>
                         <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
@@ -451,7 +451,7 @@ export function DashboardApp() {
                           >
                             <div className="runsheet-day-row">
                               <span className="runsheet-day">{slot.dayShort}</span>
-                              <span className="runsheet-time mono">09:00 · 17:00</span>
+                              <span className="runsheet-time mono">17:00</span>
                             </div>
                             <div className="runsheet-mode">
                               <span

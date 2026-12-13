@@ -50,16 +50,6 @@ def ist_now() -> datetime:
     """Return current time in India Standard Time (UTC+05:30)."""
     return datetime.now(IST_TZ)
 
-
-def resolve_publish_slot(explicit: str | None = None) -> str:
-    """Return the publish slot: `am` (09:00 IST) or `pm` (17:00 IST)."""
-    raw = (explicit or os.getenv("PUBLISH_SLOT", "") or "auto").strip().lower()
-    if raw in {"am", "pm"}:
-        return raw
-    if raw not in {"", "auto"}:
-        print(f"Warning: ignoring invalid PUBLISH_SLOT={raw!r}; deriving slot from IST clock.")
-    return "am" if ist_now().hour < 12 else "pm"
-
 CONTENT_PREFERENCES = [
     "AI FRONTIER: Claude, Anthropic, Claude Skills, OpenAI, ChatGPT, and Gemini — new releases, Claude Skills workflows, hidden ChatGPT/Gemini features, prompt engineering tricks, and real power-user setups",
     "TREND RADAR: Trending Instagram Reels, viral challenges, trending audio, breaking internet stories, and emerging social media trends",
@@ -481,11 +471,7 @@ def _normalize_topic_title(value: Any) -> str:
 def collect_used_topics(
     history: list[dict], ledger: dict[str, Any] | None = None
 ) -> tuple[set[str], list[str], list[str]]:
-    """Collect normalized used titles, recent raw titles, and recent pillars.
-
-    Entries marked `failed` are ignored so a topic whose post never reached
-    Facebook can be regenerated on a later slot.
-    """
+    """Collect normalized used titles, recent raw titles, and recent pillars."""
     used: set[str] = set()
     recent_titles: list[str] = []
     recent_pillars: list[str] = []
@@ -505,29 +491,15 @@ def collect_used_topics(
             recent_pillars.append(pillar.strip())
 
     for item in history:
-        if isinstance(item, dict) and not _is_failed_entry(item):
+        if isinstance(item, dict):
             _add_entry(item.get("topic_title", item.get("title", "")), item.get("content_pillar"))
 
     if isinstance(ledger, dict) and isinstance(ledger.get("items"), dict):
         for item in ledger["items"].values():
-            if not isinstance(item, dict) or _is_failed_entry(item):
-                continue
-            _add_entry(item.get("source_topic", ""))
+            if isinstance(item, dict):
+                _add_entry(item.get("source_topic", ""))
 
     return used, recent_titles[-50:], recent_pillars[-6:]
-
-
-def _is_failed_entry(entry: dict[str, Any]) -> bool:
-    """Return True when a history entry or ledger item records a definite non-publish."""
-    if str(entry.get("status") or "").strip().lower() == "failed":
-        return True
-    platforms = entry.get("platforms")
-    if isinstance(platforms, dict):
-        facebook = platforms.get("facebook")
-        if isinstance(facebook, dict) and str(facebook.get("status") or "").strip().lower() == "failed":
-            return True
-    return False
-
 
 
 _TITLE_STOP_WORDS = frozenset({
@@ -560,12 +532,12 @@ def collect_used_urls(history: list[dict], ledger: dict[str, Any] | None = None)
                 urls.add(norm)
 
     for item in history:
-        if isinstance(item, dict) and not _is_failed_entry(item):
+        if isinstance(item, dict):
             _add_urls(item.get("source_urls"))
 
     if isinstance(ledger, dict) and isinstance(ledger.get("items"), dict):
         for item in ledger["items"].values():
-            if isinstance(item, dict) and not _is_failed_entry(item):
+            if isinstance(item, dict):
                 _add_urls(item.get("source_urls"))
 
     return urls
@@ -1434,73 +1406,6 @@ def _clean_photo_query(query: str) -> str:
     return " ".join((filtered or words)[:4])
 
 
-_PHOTO_STOP_WORDS = frozenset({
-    "the", "and", "for", "with", "that", "this", "from", "about", "into",
-    "your", "how", "why", "once", "photo", "image", "picture", "stock",
-    "background", "neon", "dark", "light", "lights", "dramatic",
-})
-
-
-def _photo_query_tokens(query: str) -> set[str]:
-    """Return meaningful query tokens used to judge photo relevance."""
-    tokens = {
-        word.lower()
-        for word in re.findall(r"[A-Za-z0-9]+", query or "")
-        if len(word) > 2 and word.lower() not in _PHOTO_STOP_WORDS
-    }
-    return tokens
-
-
-def _photo_match_score(query: str, metadata: str) -> int:
-    """Count query tokens present in a candidate photo's own description/tags."""
-    tokens = _photo_query_tokens(query)
-    if not tokens:
-        return 0
-    haystack = (metadata or "").lower()
-    score = 0
-    for token in tokens:
-        stem = token[:-1] if token.endswith("s") and len(token) > 4 else token
-        if token in haystack or (stem and stem in haystack):
-            score += 1
-    return score
-
-
-def _photo_required_score(query: str) -> int:
-    """Minimum metadata matches required before a stock photo is accepted as relevant."""
-    tokens = _photo_query_tokens(query)
-    if not tokens:
-        return 0
-    # A 2-word query needs both nouns to hit; longer queries need at least two.
-    return min(2, len(tokens))
-
-
-def _photo_is_relevant(query: str, metadata: str) -> bool:
-    return _photo_match_score(query, metadata) >= _photo_required_score(query)
-
-
-def _rank_photo_candidates(
-    query: str,
-    candidates: list[tuple[str, str]],
-    *,
-    limit: int = 4,
-) -> list[str]:
-    """Filter and rank `(url, metadata)` pairs by relevance to the photo query."""
-    if os.getenv("PHOTO_RELEVANCE_STRICT", "1").strip().lower() in {"0", "false", "no"}:
-        return [url for url, _metadata in candidates if isinstance(url, str) and url.startswith("https://")][:limit]
-
-    scored: list[tuple[int, str]] = []
-    for url, metadata in candidates:
-        if not isinstance(url, str) or not url.startswith("https://"):
-            continue
-        score = _photo_match_score(query, metadata)
-        if score < _photo_required_score(query):
-            continue
-        scored.append((score, url))
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [url for _score, url in scored[:limit]]
-
-
-
 def fetch_unsplash_image(query: str) -> Image.Image | None:
     """Fetch a studio-grade portrait photograph from Unsplash when UNSPLASH_ACCESS_KEY is configured."""
     api_key = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
@@ -1524,28 +1429,13 @@ def fetch_unsplash_image(query: str) -> Image.Image | None:
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-        candidates: list[tuple[str, str]] = []
         for photo in payload.get("results") or []:
-            if not isinstance(photo, dict):
-                continue
             urls = photo.get("urls") if isinstance(photo, dict) else None
             src = (urls or {}).get("regular") or (urls or {}).get("full")
-            tags = " ".join(
-                str((tag or {}).get("title", "")) for tag in (photo.get("tags") or []) if isinstance(tag, dict)
-            )
-            metadata = " ".join([
-                str(photo.get("alt_description") or ""),
-                str(photo.get("description") or ""),
-                tags,
-            ])
-            candidates.append((str(src or ""), metadata))
-        for src in _rank_photo_candidates(query, candidates):
             img = _download_photo_url(src)
             if img is not None:
-                print(f"Fetched relevant background photo from Unsplash for query: {query!r}")
+                print(f"Fetched real background photo from Unsplash for query: {query!r}")
                 return img
-        if candidates:
-            print(f"Unsplash returned {len(candidates)} photo(s) but none matched query {query!r}; skipping source.")
     except Exception as exc:
         print(f"Unsplash photo search skipped ({type(exc).__name__}).")
     return None
@@ -1568,7 +1458,6 @@ def fetch_pixabay_image(query: str) -> Image.Image | None:
         req = urllib.request.Request(url, headers={"User-Agent": PHOTO_USER_AGENT})
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-        candidates: list[tuple[str, str]] = []
         for hit in payload.get("hits") or []:
             if not isinstance(hit, dict):
                 continue
@@ -1577,14 +1466,10 @@ def fetch_pixabay_image(query: str) -> Image.Image | None:
             if (w and w < 650) or (h and h < 450):
                 continue
             src = hit.get("largeImageURL") or hit.get("webformatURL")
-            candidates.append((str(src or ""), str(hit.get("tags") or "")))
-        for src in _rank_photo_candidates(query, candidates):
             img = _download_photo_url(src)
             if img is not None:
-                print(f"Fetched relevant background photo from Pixabay for query: {query!r}")
+                print(f"Fetched real background photo from Pixabay for query: {query!r}")
                 return img
-        if candidates:
-            print(f"Pixabay returned {len(candidates)} photo(s) but none matched query {query!r}; skipping source.")
     except Exception as exc:
         print(f"Pixabay photo search skipped ({type(exc).__name__}).")
     return None
@@ -1604,20 +1489,12 @@ def fetch_pexels_image(query: str) -> Image.Image | None:
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-        candidates: list[tuple[str, str]] = []
         for photo in payload.get("photos") or []:
-            if not isinstance(photo, dict):
-                continue
             src = (photo.get("src") or {}).get("large2x") or (photo.get("src") or {}).get("large")
-            metadata = str(photo.get("alt") or "")
-            candidates.append((str(src or ""), metadata))
-        for src in _rank_photo_candidates(query, candidates):
             img = _download_photo_url(src)
             if img is not None:
-                print(f"Fetched relevant background photo from Pexels for query: {query!r}")
+                print(f"Fetched real background photo from Pexels for query: {query!r}")
                 return img
-        if candidates:
-            print(f"Pexels returned {len(candidates)} photo(s) but none matched query {query!r}; skipping source.")
     except Exception as exc:
         print(f"Pexels photo search skipped ({type(exc).__name__}).")
     return None
@@ -1647,9 +1524,18 @@ def fetch_wikipedia_image(query: str) -> Image.Image | None:
             payload = json.loads(resp.read().decode("utf-8"))
         pages = list(((payload.get("query") or {}).get("pages") or {}).values())
         pages.sort(key=lambda item: int(item.get("index", 999)))
+        query_tokens = {
+            w.lower() for w in re.findall(r"[A-Za-z0-9]+", query)
+            if len(w) > 2
+            and w.lower() not in {
+                "the", "and", "for", "two", "cute", "funny", "weird", "huge",
+                "giant", "real", "boring", "crazy", "wild", "secret", "hidden",
+                "best", "free", "new", "top", "turn", "any", "into", "using",
+            }
+        }
         for page in pages:
-            page_title = str(page.get("title") or "")
-            if not _photo_is_relevant(query, page_title):
+            page_title = str(page.get("title") or "").lower()
+            if query_tokens and not any(tok in page_title or tok.rstrip("s") in page_title for tok in query_tokens):
                 continue
             thumb = page.get("thumbnail")
             if not isinstance(thumb, dict):
@@ -1690,6 +1576,7 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
         "page_size": 15,
     })
     url = f"https://api.openverse.org/v1/images/?{params}"
+    query_tokens = {w.lower() for w in re.findall(r"[A-Za-z0-9]+", query) if len(w) > 2}
     try:
         req = urllib.request.Request(
             url,
@@ -1698,7 +1585,7 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
         with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         results = payload.get("results") or []
-        candidates: list[tuple[str, str]] = []
+        scored: list[tuple[int, str]] = []
         for item in results:
             if not isinstance(item, dict):
                 continue
@@ -1720,19 +1607,21 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
                 str(t.get("name", "")).lower() for t in (item.get("tags") or []) if isinstance(t, dict)
             )
             meta = f"{title_text} {tag_text}"
+            matches = sum(1 for tok in query_tokens if tok in meta)
             # Penalize irrelevant rail/chart noise unless explicitly requested
             if any(bad in meta for bad in ("train", "railway", "locomotive", "diagram", "screenshot")) and not (
-                _photo_query_tokens(query) & {"train", "railway", "subway", "locomotive"}
+                query_tokens & {"train", "railway", "subway", "locomotive"}
             ):
                 continue
-            candidates.append((img_url, meta))
-        for img_url in _rank_photo_candidates(query, candidates, limit=6):
+            if query_tokens and meta.strip() and matches == 0:
+                continue
+            scored.append((matches, img_url))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, img_url in scored[:6]:
             img = _download_photo_url(img_url)
             if img is not None:
-                print(f"Fetched relevant background photo from Openverse for query: {query!r}")
+                print(f"Fetched real background photo from Openverse for query: {query!r}")
                 return img
-        if candidates:
-            print(f"Openverse returned {len(candidates)} photo(s) but none matched query {query!r}; skipping source.")
     except Exception as exc:
         print(f"Openverse photo search skipped for {query!r} ({type(exc).__name__}).")
     return None
@@ -1762,7 +1651,7 @@ def fetch_wikimedia_image(query: str) -> Image.Image | None:
         with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         pages = (payload.get("query") or {}).get("pages") or {}
-        candidates: list[tuple[str, str]] = []
+        candidates = []
         for page in pages.values():
             infos = page.get("imageinfo") or []
             if not infos or not isinstance(infos[0], dict):
@@ -1780,14 +1669,12 @@ def fetch_wikimedia_image(query: str) -> Image.Image | None:
                 continue
             candidate_url = info.get("thumburl") or info.get("url")
             if isinstance(candidate_url, str) and candidate_url.startswith("https://"):
-                candidates.append((candidate_url, str(page.get("title") or "")))
-        for img_url in _rank_photo_candidates(query, candidates, limit=6):
+                candidates.append(candidate_url)
+        for img_url in candidates[:6]:
             img = _download_photo_url(img_url)
             if img is not None:
-                print(f"Fetched relevant background photo from Wikimedia Commons for query: {query!r}")
+                print(f"Fetched real background photo from Wikimedia Commons for query: {query!r}")
                 return img
-        if candidates:
-            print(f"Wikimedia returned {len(candidates)} photo(s) but none matched query {query!r}; skipping source.")
     except Exception as exc:
         print(f"Wikimedia photo search skipped for {query!r} ({type(exc).__name__}).")
     return None
@@ -2051,9 +1938,7 @@ def fetch_cover_image(
     if not queries:
         queries.append(pillar_fallback)
 
-    # 1-5: Try dedicated real-photo engines using image_search_query first (never raw topic title).
-    # Every candidate must match its own description/tags, so a loosely related
-    # "waiting soldiers" style stock hit is rejected instead of used.
+    # 1-5: Try dedicated real-photo engines using image_search_query first (never raw topic title)
     for fetcher in (
         fetch_unsplash_image,
         fetch_pixabay_image,
@@ -2078,15 +1963,15 @@ def fetch_cover_image(
         if img is not None:
             return img
 
-    # 8. Category-matched visual fallback, still relevance-gated. No random
-    # "neon studio" stock photos: an unrelated photo is worse than no photo.
-    for fq in [pillar_fallback]:
+    # 8. Category-matched visual fallback query across stock/Openverse sources
+    fallback_queries = [pillar_fallback, "neon studio lighting", "dramatic night city"]
+    for fq in fallback_queries:
         for fetcher in (fetch_unsplash_image, fetch_pixabay_image, fetch_pexels_image, fetch_openverse_image):
             img = fetcher(fq)
             if img is not None:
                 return img
 
-    print(f"Cover photo unavailable for queries {queries[:2]}; falling back to typographic editorial backdrop.")
+    print("Cover photo unavailable; falling back to dark editorial backdrop.")
     return None
 
 
@@ -3017,19 +2902,12 @@ def resolve_instagram_mirror_entry(
     fb_used_urls: set[str],
     *,
     force_mirror: bool = False,
-    slot: str | None = None,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-    """Mirror Instagram's topic on Sun/Tue/Thu evening (or when forced); always return IG history for dedup.
-
-    The 09:00 IST slot always generates a fresh topic: Instagram publishes in
-    the evening, so mirroring in the morning would re-post yesterday's story.
-    """
+    """Mirror Instagram's topic on Sun/Tue/Thu (or when forced); always return IG history for dedup."""
     ig_history = fetch_instagram_history()
     now_ist = ist_now()
     is_sync_day = now_ist.weekday() in INSTAGRAM_SYNC_DAYS_IST
 
-    if slot == "am" and not force_mirror:
-        return None, ig_history
     if not is_sync_day and not force_mirror:
         return None, ig_history
 
@@ -3163,8 +3041,6 @@ def main() -> int:
         args.mirror_instagram
         or os.getenv("MIRROR_INSTAGRAM_TOPIC", "").strip().lower() in {"1", "true", "yes"}
     )
-    publish_slot = resolve_publish_slot()
-    print(f"Publish slot: {publish_slot.upper()} (09:00 IST = am, 17:00 IST = pm)")
     mirrored_entry: dict[str, Any] | None = None
 
     if args.dry_run:
@@ -3193,7 +3069,7 @@ def main() -> int:
         fb_used_titles, _, _ = collect_used_topics(history, ledger)
         fb_used_urls = collect_used_urls(history, ledger)
         mirrored_entry, ig_history = resolve_instagram_mirror_entry(
-            fb_used_titles, fb_used_urls, force_mirror=force_mirror, slot=publish_slot
+            fb_used_titles, fb_used_urls, force_mirror=force_mirror
         )
 
         if mirrored_entry is not None:
@@ -3250,7 +3126,6 @@ def main() -> int:
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "status": "generated_not_published",
         "dry_run": bool(args.dry_run),
-        "publish_slot": publish_slot,
         "mirrored_from_instagram": bool(mirrored_entry is not None),
         "publishing_enabled": False,
         "source_topic": topic,
@@ -3283,7 +3158,6 @@ def main() -> int:
             "topic_title": topic.get("title", ""),
             "content_pillar": topic.get("content_pillar", ""),
             "theme": theme["name"],
-            "publish_slot": publish_slot,
             "mirrored_from_instagram": bool(mirrored_entry is not None),
             "status": "generated_not_published",
             "source_urls": topic.get("source_urls", []),

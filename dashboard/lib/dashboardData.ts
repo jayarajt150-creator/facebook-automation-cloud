@@ -155,8 +155,6 @@ export const INSTAGRAM_REPO =
   process.env.NEXT_PUBLIC_INSTAGRAM_REPOSITORY ||
   "jayarajt150-creator/social-media-automation-cloud";
 const BRANCH = process.env.NEXT_PUBLIC_GITHUB_BRANCH || "main";
-const FB_PAGE_ID = process.env.NEXT_PUBLIC_FB_PAGE_ID || "967251419812491";
-const FB_PAGE_NAME = process.env.NEXT_PUBLIC_FB_PAGE_NAME || "JayWorks";
 
 const FB_RAW_BASE = `https://raw.githubusercontent.com/${OWNER_REPO}/${BRANCH}`;
 const IG_RAW_BASE = `https://raw.githubusercontent.com/${INSTAGRAM_REPO}/${BRANCH}`;
@@ -459,12 +457,12 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     .sort((a, b) => b.count - a.count)
     .slice(0, 6);
 
-  // 7-day weekly broadcast run sheet (Sun..Sat at 09:00 + 17:00 IST)
+  // 7-day weekly broadcast run sheet (Sun..Sat at 17:00 IST)
   const nowIst = toIstDate(nowMs);
   const currentIstDay = nowIst.getUTCDay();
   const currentMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
   const nextWeekdayIndex =
-    currentMinutes < 9 * 60 ? currentIstDay : (currentIstDay + 1) % 7;
+    currentMinutes < 17 * 60 ? currentIstDay : (currentIstDay + 1) % 7;
 
   const latestByWeekday = new Map<number, PostRecord>();
   for (const post of posts) {
@@ -482,7 +480,7 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     weekdayIndex: idx,
     dayShort,
     dayFull: FULL_DAYS[idx],
-    timeIst: "09:00 + 17:00 IST",
+    timeIst: "17:00 IST",
     syncType: syncDays.has(idx) ? "instagram" : "auto",
     isNextSlot: idx === nextWeekdayIndex,
     lastPost: latestByWeekday.get(idx) || null,
@@ -511,8 +509,8 @@ export async function fetchDashboardData(): Promise<DashboardData> {
   return {
     checkedAt,
     repository: OWNER_REPO,
-    pageId: FB_PAGE_ID,
-    pageName: FB_PAGE_NAME,
+    pageId: "967251419812491",
+    pageName: "JayWorks",
     ledgerUpdatedAt: ledgerDoc?.updated_at || null,
     counts: {
       published,
