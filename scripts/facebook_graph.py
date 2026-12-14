@@ -153,6 +153,12 @@ def _parse_graph_error(
         parts.append(f"subcode={error_subcode}")
     if fbtrace_id:
         parts.append(f"fbtrace_id={fbtrace_id}")
+    if error_subcode == 5258005:
+        parts.append(
+            "Hint: Meta restricted API access for this App or Developer account (subcode 5258005) "
+            "- check Meta for Developers -> Alerts/Required Actions and Meta Business Support Home "
+            "(Account Quality) to complete account/app verification."
+        )
 
     return FacebookGraphError(
         " | ".join(parts),

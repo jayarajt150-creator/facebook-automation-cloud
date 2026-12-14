@@ -141,6 +141,19 @@ class TestFacebookGraph(unittest.TestCase):
             self.assertFalse(err_net.exception.is_definite_non_publish)
             self.assertTrue(err_net.exception.is_transient)
 
+    def test_api_access_blocked_subcode_adds_hint(self) -> None:
+        session = MagicMock(spec=requests.Session)
+        session.get.return_value = _make_response(
+            400,
+            {"error": {"message": "API access blocked.", "type": "OAuthException", "code": 200, "error_subcode": 5258005}},
+        )
+        client = fg.FacebookGraphClient("102345678901234", "EAAB_SECRET_TOKEN", session=session)
+        with self.assertRaises(fg.FacebookGraphError) as ctx:
+            client.verify_page_access()
+        self.assertEqual(ctx.exception.error_subcode, 5258005)
+        self.assertIn("Account Quality", str(ctx.exception))
+        self.assertTrue(ctx.exception.is_definite_non_publish)
+
     def test_publish_photo_rejects_corrupt_or_oversized_image(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.png"

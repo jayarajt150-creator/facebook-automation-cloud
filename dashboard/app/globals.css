@@ -1,4 +1,6 @@
 :root {
+  --font-sans: "Geist";
+  --font-mono: "JetBrains Mono";
   --bg-sidebar: #0f0f10;
   --bg-page: #141415;
   --bg-card: #19191b;
