@@ -69,5 +69,16 @@
     "source_urls": [
       "https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/"
     ]
+  },
+  {
+    "generated_at": "2026-12-15T11:39:47.130559+00:00",
+    "topic_title": "OpenAI Astra Just Turned Prompt-to-3D Into a Real-Time Reality",
+    "content_pillar": "AI FRONTIER",
+    "theme": "emerald_editorial",
+    "mirrored_from_instagram": false,
+    "status": "generated_not_published",
+    "source_urls": [
+      "https://simonwillison.net/2026/Dec/13/astra-is-a-beast/"
+    ]
   }
 ]
