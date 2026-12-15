@@ -1366,20 +1366,31 @@ def validate_content(content: dict[str, Any]) -> dict[str, Any]:
     return {"facebook": normalized_fb}
 
 
-def _load_image_from_bytes(data: bytes) -> Image.Image | None:
+def _load_image_from_bytes(
+    data: bytes,
+    *,
+    min_width: int = 500,
+    min_height: int = 350,
+) -> Image.Image | None:
     if not data or len(data) > MAX_IMAGE_BYTES:
         return None
     try:
         with Image.open(io.BytesIO(data)) as loaded:
             img = loaded.convert("RGB")
-            if img.width < 500 or img.height < 350:
+            if img.width < min_width or img.height < min_height:
                 return None
             return img
     except Exception:
         return None
 
 
-def _download_photo_url(url: str, timeout: int = 15) -> Image.Image | None:
+def _download_photo_url(
+    url: str,
+    timeout: int = 15,
+    *,
+    min_width: int = 500,
+    min_height: int = 350,
+) -> Image.Image | None:
     if not isinstance(url, str) or not url.startswith("https://"):
         return None
     try:
@@ -1394,9 +1405,100 @@ def _download_photo_url(url: str, timeout: int = 15) -> Image.Image | None:
             if "svg" in ctype:
                 return None
             data = resp.read(MAX_IMAGE_BYTES + 1)
-        return _load_image_from_bytes(data)
+        return _load_image_from_bytes(data, min_width=min_width, min_height=min_height)
     except Exception:
         return None
+
+
+_PHOTO_NOISE_TERMS = (
+    "cgiar",
+    "science week",
+    "conference",
+    "summit",
+    "forum",
+    "symposium",
+    "panel",
+    "webinar",
+    "podium",
+    "banner",
+    "press conference",
+    "ceremony",
+    "award",
+    "delegation",
+    "ministry",
+    "parliament",
+    "senate",
+    "congress",
+    "embassy",
+    "united nations",
+    "usaid",
+    "world bank",
+    "unesco",
+    "keynote",
+    "lecture",
+    "speech",
+    "train",
+    "railway",
+    "locomotive",
+    "diagram",
+    "chart",
+    "graph",
+    "screenshot",
+    "infographic",
+    "poster",
+    "flyer",
+    "presentation",
+    "slide",
+)
+
+_GENERIC_PHOTO_TOKENS = frozenset({
+    "person",
+    "people",
+    "man",
+    "woman",
+    "speaking",
+    "talking",
+    "modern",
+    "dark",
+    "dramatic",
+    "close",
+    "view",
+    "photo",
+    "image",
+    "background",
+    "style",
+    "high",
+    "tech",
+    "digital",
+})
+
+
+def _is_relevant_photo_meta(meta: str, query: str) -> tuple[bool, int]:
+    """Strict relevance and anti-conference/banner filter for candidate photo metadata."""
+    clean_meta = " ".join(str(meta or "").lower().split())
+    if not clean_meta:
+        return False, 0
+
+    raw_query_lower = str(query or "").lower()
+    for bad in _PHOTO_NOISE_TERMS:
+        if bad in clean_meta and bad not in raw_query_lower:
+            return False, 0
+
+    all_tokens = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", query or "") if len(w) > 2]
+    specific_tokens = [tok for tok in all_tokens if tok not in _GENERIC_PHOTO_TOKENS]
+    tokens = list(dict.fromkeys(specific_tokens or all_tokens))
+    if not tokens:
+        return False, 0
+
+    matches = sum(
+        1
+        for tok in tokens
+        if re.search(rf"(?<![a-z0-9]){re.escape(tok.rstrip('s'))}[a-z0-9]{{0,3}}(?![a-z0-9])", clean_meta)
+    )
+    required = 2 if len(tokens) >= 2 else 1
+    if matches < required:
+        return False, 0
+    return True, matches
 
 
 def _clean_photo_query(query: str) -> str:
@@ -1429,9 +1531,23 @@ def fetch_unsplash_image(query: str) -> Image.Image | None:
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
+        scored: list[tuple[int, str]] = []
         for photo in payload.get("results") or []:
-            urls = photo.get("urls") if isinstance(photo, dict) else None
+            if not isinstance(photo, dict):
+                continue
+            urls = photo.get("urls")
             src = (urls or {}).get("regular") or (urls or {}).get("full")
+            if not isinstance(src, str):
+                continue
+            meta = " ".join([
+                str(photo.get("alt_description") or ""),
+                str(photo.get("description") or ""),
+            ])
+            ok, score = _is_relevant_photo_meta(meta, query)
+            if ok:
+                scored.append((score, src))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, src in scored[:4]:
             img = _download_photo_url(src)
             if img is not None:
                 print(f"Fetched real background photo from Unsplash for query: {query!r}")
@@ -1458,6 +1574,7 @@ def fetch_pixabay_image(query: str) -> Image.Image | None:
         req = urllib.request.Request(url, headers={"User-Agent": PHOTO_USER_AGENT})
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
+        scored: list[tuple[int, str]] = []
         for hit in payload.get("hits") or []:
             if not isinstance(hit, dict):
                 continue
@@ -1466,6 +1583,13 @@ def fetch_pixabay_image(query: str) -> Image.Image | None:
             if (w and w < 650) or (h and h < 450):
                 continue
             src = hit.get("largeImageURL") or hit.get("webformatURL")
+            if not isinstance(src, str):
+                continue
+            ok, score = _is_relevant_photo_meta(str(hit.get("tags") or ""), query)
+            if ok:
+                scored.append((score, src))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, src in scored[:4]:
             img = _download_photo_url(src)
             if img is not None:
                 print(f"Fetched real background photo from Pixabay for query: {query!r}")
@@ -1489,8 +1613,18 @@ def fetch_pexels_image(query: str) -> Image.Image | None:
         )
         with urllib.request.urlopen(req, timeout=12) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
+        scored: list[tuple[int, str]] = []
         for photo in payload.get("photos") or []:
+            if not isinstance(photo, dict):
+                continue
             src = (photo.get("src") or {}).get("large2x") or (photo.get("src") or {}).get("large")
+            if not isinstance(src, str):
+                continue
+            ok, score = _is_relevant_photo_meta(str(photo.get("alt") or ""), query)
+            if ok:
+                scored.append((score, src))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, src in scored[:4]:
             img = _download_photo_url(src)
             if img is not None:
                 print(f"Fetched real background photo from Pexels for query: {query!r}")
@@ -1607,13 +1741,8 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
                 str(t.get("name", "")).lower() for t in (item.get("tags") or []) if isinstance(t, dict)
             )
             meta = f"{title_text} {tag_text}"
-            matches = sum(1 for tok in query_tokens if tok in meta)
-            # Penalize irrelevant rail/chart noise unless explicitly requested
-            if any(bad in meta for bad in ("train", "railway", "locomotive", "diagram", "screenshot")) and not (
-                query_tokens & {"train", "railway", "subway", "locomotive"}
-            ):
-                continue
-            if query_tokens and meta.strip() and matches == 0:
+            ok, matches = _is_relevant_photo_meta(meta, query)
+            if not ok:
                 continue
             scored.append((matches, img_url))
         scored.sort(key=lambda pair: pair[0], reverse=True)
@@ -1627,7 +1756,7 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
     return None
 
 
-def fetch_wikimedia_image(query: str) -> Image.Image | None:
+def fetch_wikimedia_image(query: str, *, require_all_tokens: bool = False) -> Image.Image | None:
     """Fetch a real editorial photograph from Wikimedia Commons (no API key needed)."""
     if not query:
         return None
@@ -1638,7 +1767,7 @@ def fetch_wikimedia_image(query: str) -> Image.Image | None:
         "gsrsearch": f"filetype:bitmap {query}",
         "gsrlimit": "10",
         "prop": "imageinfo",
-        "iiprop": "url|size|mime",
+        "iiprop": "url|size|mime|extmetadata",
         "iiurlwidth": "1280",
         "format": "json",
     })
@@ -1651,7 +1780,8 @@ def fetch_wikimedia_image(query: str) -> Image.Image | None:
         with urllib.request.urlopen(req, timeout=15) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         pages = (payload.get("query") or {}).get("pages") or {}
-        candidates = []
+        scored: list[tuple[int, str]] = []
+        name_tokens = [w.lower() for w in re.findall(r"[A-Za-z0-9]+", query) if len(w) >= 3]
         for page in pages.values():
             infos = page.get("imageinfo") or []
             if not infos or not isinstance(infos[0], dict):
@@ -1662,15 +1792,32 @@ def fetch_wikimedia_image(query: str) -> Image.Image | None:
                 continue
             w = int(info.get("width") or 0)
             h = int(info.get("height") or 0)
-            if w < 700 or h < 450:
+            if w < 500 or h < 420:
                 continue
             ratio = w / float(h)
             if not (0.45 <= ratio <= 2.3):
                 continue
+            ext = info.get("extmetadata") if isinstance(info.get("extmetadata"), dict) else {}
+            title_meta = str(page.get("title") or "")
+            desc_meta = str((ext.get("ImageDescription") or {}).get("value") or "")
+            obj_meta = str((ext.get("ObjectName") or {}).get("value") or "")
+            combined_meta = f"{title_meta} {obj_meta} {desc_meta}"
+
+            if require_all_tokens:
+                low_title = title_meta.lower()
+                if not name_tokens or not all(tok in low_title for tok in name_tokens):
+                    continue
+                score = len(name_tokens)
+            else:
+                ok, score = _is_relevant_photo_meta(combined_meta, query)
+                if not ok:
+                    continue
+
             candidate_url = info.get("thumburl") or info.get("url")
             if isinstance(candidate_url, str) and candidate_url.startswith("https://"):
-                candidates.append(candidate_url)
-        for img_url in candidates[:6]:
+                scored.append((score, candidate_url))
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        for _score, img_url in scored[:6]:
             img = _download_photo_url(img_url)
             if img is not None:
                 print(f"Fetched real background photo from Wikimedia Commons for query: {query!r}")
@@ -1821,7 +1968,7 @@ def fetch_person_portrait(person_name: str) -> Image.Image | None:
             "titles": clean_name,
             "redirects": "1",
             "prop": "pageimages",
-            "piprop": "thumbnail",
+            "piprop": "original|thumbnail",
             "pithumbsize": "1280",
             "format": "json",
         })
@@ -1833,28 +1980,31 @@ def fetch_person_portrait(person_name: str) -> Image.Image | None:
             payload = json.loads(resp.read().decode("utf-8"))
         pages = list(((payload.get("query") or {}).get("pages") or {}).values())
         for page in pages:
-            thumb = page.get("thumbnail") if isinstance(page, dict) else None
-            if not isinstance(thumb, dict):
+            if not isinstance(page, dict):
                 continue
-            img_url = thumb.get("source")
-            w = int(thumb.get("width") or 0)
-            h = int(thumb.get("height") or 0)
-            if (
-                isinstance(img_url, str)
-                and img_url.startswith("https://")
-                and w >= 600
-                and h >= 450
-                and not any(bad in img_url.lower() for bad in (".svg", "logo", "flag_of_", "map_"))
-            ):
-                img = _download_photo_url(img_url)
-                if img is not None:
-                    print(f"Fetched real portrait from Wikipedia for {clean_name!r}")
-                    return img
+            for key in ("original", "thumbnail"):
+                meta_img = page.get(key)
+                if not isinstance(meta_img, dict):
+                    continue
+                img_url = meta_img.get("source")
+                w = int(meta_img.get("width") or 0)
+                h = int(meta_img.get("height") or 0)
+                if (
+                    isinstance(img_url, str)
+                    and img_url.startswith("https://")
+                    and w >= 360
+                    and h >= 420
+                    and not any(bad in img_url.lower() for bad in (".svg", "logo", "flag_of_", "map_"))
+                ):
+                    img = _download_photo_url(img_url, min_width=360, min_height=420)
+                    if img is not None:
+                        print(f"Fetched real portrait from Wikipedia ({key}) for {clean_name!r}")
+                        return img
     except Exception as exc:
         print(f"Wikipedia portrait lookup skipped for {clean_name!r} ({type(exc).__name__}).")
 
-    # Fallback: Wikimedia Commons high-res bitmap search for the person's name
-    img = fetch_wikimedia_image(clean_name)
+    # Fallback: Wikimedia Commons bitmap search strictly matching the person's full name in title
+    img = fetch_wikimedia_image(clean_name, require_all_tokens=True)
     if img is not None:
         print(f"Fetched real portrait from Wikimedia Commons for {clean_name!r}")
     return img
@@ -1932,13 +2082,10 @@ def fetch_cover_image(
             if core and core not in queries:
                 queries.append(core)
 
-    pillar = topic.get("content_pillar", "") if isinstance(topic, dict) else ""
-    pillar_badge = format_category_badge(str(pillar or ""), fallback="")
-    pillar_fallback = PILLAR_FALLBACK_QUERIES.get(pillar_badge, "dramatic night city neon")
     if not queries:
-        queries.append(pillar_fallback)
+        return None
 
-    # 1-5: Try dedicated real-photo engines using image_search_query first (never raw topic title)
+    # 1-5: Try dedicated real-photo engines using topic-specific image_search_query only
     for fetcher in (
         fetch_unsplash_image,
         fetch_pixabay_image,

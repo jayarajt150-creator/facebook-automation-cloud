@@ -160,6 +160,69 @@ class TestGenerateContent(unittest.TestCase):
         with self.assertRaises(ValueError):
             gc._validate_topic(cliche_topic, set())
 
+    def test_photo_relevance_gate_rejects_conference_and_unrelated_photos(self) -> None:
+        ok_bad, score_bad = gc._is_relevant_photo_meta(
+            "CGIAR Science Week - With science we can - person speaking at podium",
+            "person speaking microphone laptop",
+        )
+        self.assertFalse(ok_bad)
+        self.assertEqual(score_bad, 0)
+
+        ok_good, score_good = gc._is_relevant_photo_meta(
+            "Studio condenser microphone next to laptop on desk",
+            "person speaking microphone laptop",
+        )
+        self.assertTrue(ok_good)
+        self.assertGreaterEqual(score_good, 2)
+
+    def test_fetch_person_portrait_accepts_390x520_wikipedia_portrait(self) -> None:
+        import io
+
+        buf = io.BytesIO()
+        Image.new("RGB", (390, 520), color=(40, 50, 60)).save(buf, format="JPEG")
+        jpg_bytes = buf.getvalue()
+
+        wiki_json = json.dumps({
+            "query": {
+                "pages": {
+                    "22476815": {
+                        "title": "Sam Altman",
+                        "thumbnail": {
+                            "source": "https://upload.wikimedia.org/wikipedia/commons/sam_altman.jpg",
+                            "width": 390,
+                            "height": 520,
+                        },
+                    }
+                }
+            }
+        }).encode("utf-8")
+
+        class _FakeResp:
+            def __init__(self, payload: bytes, ctype: str):
+                self._payload = payload
+                self.headers = {"Content-Type": ctype}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, *_args) -> bytes:
+                return self._payload
+
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=[
+                _FakeResp(wiki_json, "application/json"),
+                _FakeResp(jpg_bytes, "image/jpeg"),
+            ],
+        ):
+            img = gc.fetch_person_portrait("Sam Altman")
+            self.assertIsNotNone(img)
+            assert img is not None
+            self.assertEqual(img.size, (390, 520))
+
     def test_post_gemini_discovers_models_on_404(self) -> None:
         with (
             patch.object(
