@@ -160,6 +160,43 @@ class TestGenerateContent(unittest.TestCase):
         with self.assertRaises(ValueError):
             gc._validate_topic(cliche_topic, set())
 
+    def test_validate_content_rejects_engagement_bait_and_outbound_urls(self) -> None:
+        bait = {
+            "facebook": {
+                "hook": "Why airplanes dim cabin lights on landing",
+                "highlight": "dim cabin lights",
+                "body": "Cabin crews dim lights before landing so your eyes adapt to darkness in seconds.",
+                "cta": "Like if you agree and tag a friend!",
+                "hashtags": ["AviationFacts", "DidYouKnow"],
+            }
+        }
+        with self.assertRaises(ValueError):
+            gc.validate_content(bait)
+
+        with_link = {
+            "facebook": {
+                "hook": "Why airplanes dim cabin lights on landing",
+                "highlight": "dim cabin lights",
+                "body": "Read more at https://example.com/aviation about night vision adaptation.",
+                "cta": "Have you ever wondered why they do this?",
+                "hashtags": ["AviationFacts", "DidYouKnow", "Travel", "ExtraTag"],
+            }
+        }
+        with self.assertRaises(ValueError):
+            gc.validate_content(with_link)
+
+        clean = {
+            "facebook": {
+                "hook": "Why airplanes dim cabin lights on landing",
+                "highlight": "dim cabin lights",
+                "body": "Cabin crews dim lights before landing so your eyes adapt to darkness in seconds.",
+                "cta": "Have you ever wondered why they do this before touchdown?",
+                "hashtags": ["AviationFacts", "DidYouKnow", "Travel", "ExtraTag"],
+            }
+        }
+        validated = gc.validate_content(clean)
+        self.assertEqual(len(validated["facebook"]["hashtags"]), 3)
+
     def test_photo_relevance_gate_rejects_conference_and_unrelated_photos(self) -> None:
         ok_bad, score_bad = gc._is_relevant_photo_meta(
             "CGIAR Science Week - With science we can - person speaking at podium",

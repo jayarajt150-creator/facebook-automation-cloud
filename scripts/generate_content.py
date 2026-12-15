@@ -51,60 +51,42 @@ def ist_now() -> datetime:
     return datetime.now(IST_TZ)
 
 CONTENT_PREFERENCES = [
-    "AI FRONTIER: Claude, Anthropic, Claude Skills, OpenAI, ChatGPT, and Gemini — new releases, Claude Skills workflows, hidden ChatGPT/Gemini features, prompt engineering tricks, and real power-user setups",
-    "TREND RADAR: Trending Instagram Reels, viral challenges, trending audio, breaking internet stories, and emerging social media trends",
-    "TECH TIPS & TRICKS: Hidden Android/iPhone features, Windows shortcuts, WhatsApp tricks, Google hacks, Chrome secrets, and useful tech tips",
-    "AI TOOLBOX: Amazing AI tools, Claude/ChatGPT/Gemini workflows, free websites, AI experiments, productivity hacks, and surprising AI capabilities",
-    "VIRAL MEMES: Trending memes, relatable humour, internet jokes, funny situations, and viral reactions",
-    "BRAIN GLITCHES: Psychological tricks, human behaviour, mind-blowing brain facts, and unexpected mental biases",
-    "BRAND CHAOS: Crazy marketing campaigns, brand rivalries, advertising fails, and genius marketing stunts",
-    "WEIRD FACTS: Strange laws, accidental inventions, unbelievable discoveries, and real-world oddities",
-    "DIGITAL HACKS: Useful websites, free online tools, productivity shortcuts, privacy tricks, and hidden digital features",
-    "GAMING LORE: Gaming secrets, Easter eggs, hidden features, gaming controversies, and behind-the-scenes stories",
-    "MARKETING PSYCHOLOGY: Consumer behaviour, persuasion techniques, pricing tricks, advertising psychology, and sales secrets",
+    "MIND-BENDING FACTS: Surprising, verifiable facts about science, the human body, physics, and everyday reality that make people stop scrolling and send to a friend",
+    "HUMAN PSYCHOLOGY: Counterintuitive brain quirks, cognitive illusions, memory tricks, and real behavioural studies people immediately recognize in themselves",
+    "HIDDEN HISTORY: Lesser-known true historical events, accidental inventions, strange old laws, and unbelievable real-world twists with exact dates and names",
+    "EVERYDAY SECRETS: Clever hidden design features in everyday objects, food, architecture, travel, and daily life that most people walk past for years",
+    "NATURE & SPACE: Jaw-dropping animal abilities, deep-ocean discoveries, and cosmic scale facts with vivid real numbers",
+    "BRAND & MONEY TRIVIA: Surprising origin stories, clever business pivots, pricing quirks, and weird real-world economic facts",
 ]
 
 TOP_PRIORITY_PILLARS = CONTENT_PREFERENCES[:1]
 HIGH_PRIORITY_PILLARS = CONTENT_PREFERENCES[:4]
 
 PILLAR_BADGE_LABELS = {
-    "ai frontier: claude, anthropic, claude skills, openai, chatgpt, and gemini — new releases, claude skills workflows, hidden chatgpt/gemini features, prompt engineering tricks, and real power-user setups": "AI FRONTIER",
-    "ai frontier": "AI FRONTIER",
-    "trend radar: trending instagram reels, viral challenges, trending audio, breaking internet stories, and emerging social media trends": "TREND RADAR",
-    "trend radar": "TREND RADAR",
-    "tech tips & tricks: hidden android/iphone features, windows shortcuts, whatsapp tricks, google hacks, chrome secrets, and useful tech tips": "TECH TIPS & TRICKS",
-    "tech tips & tricks": "TECH TIPS & TRICKS",
-    "ai toolbox: amazing ai tools, claude/chatgpt/gemini workflows, free websites, ai experiments, productivity hacks, and surprising ai capabilities": "AI TOOLBOX",
-    "ai toolbox: amazing ai tools, free websites, ai experiments, productivity hacks, and surprising ai capabilities": "AI TOOLBOX",
-    "ai toolbox": "AI TOOLBOX",
-    "viral memes: trending memes, relatable humour, internet jokes, funny situations, and viral reactions": "VIRAL MEMES",
-    "viral memes": "VIRAL MEMES",
-    "brain glitches: psychological tricks, human behaviour, mind-blowing brain facts, and unexpected mental biases": "BRAIN GLITCHES",
-    "brain glitches": "BRAIN GLITCHES",
-    "brand chaos: crazy marketing campaigns, brand rivalries, advertising fails, and genius marketing stunts": "BRAND CHAOS",
-    "brand chaos": "BRAND CHAOS",
-    "weird facts: strange laws, accidental inventions, unbelievable discoveries, and real-world oddities": "WEIRD FACTS",
-    "weird facts": "WEIRD FACTS",
-    "digital hacks: useful websites, free online tools, productivity shortcuts, privacy tricks, and hidden digital features": "DIGITAL HACKS",
-    "digital hacks": "DIGITAL HACKS",
-    "gaming lore: gaming secrets, easter eggs, hidden features, gaming controversies, and behind-the-scenes stories": "GAMING LORE",
-    "gaming lore": "GAMING LORE",
-    "marketing psychology: consumer behaviour, persuasion techniques, pricing tricks, advertising psychology, and sales secrets": "MARKETING PSYCHOLOGY",
-    "marketing psychology": "MARKETING PSYCHOLOGY",
+    "mind-bending facts: surprising, verifiable facts about science, the human body, physics, and everyday reality that make people stop scrolling and send to a friend": "MIND-BENDING FACTS",
+    "mind-bending facts": "MIND-BENDING FACTS",
+    "human psychology: counterintuitive brain quirks, cognitive illusions, memory tricks, and real behavioural studies people immediately recognize in themselves": "HUMAN PSYCHOLOGY",
+    "human psychology": "HUMAN PSYCHOLOGY",
+    "hidden history: lesser-known true historical events, accidental inventions, strange old laws, and unbelievable real-world twists with exact dates and names": "HIDDEN HISTORY",
+    "hidden history": "HIDDEN HISTORY",
+    "everyday secrets: clever hidden design features in everyday objects, food, architecture, travel, and daily life that most people walk past for years": "EVERYDAY SECRETS",
+    "everyday secrets": "EVERYDAY SECRETS",
+    "nature & space: jaw-dropping animal abilities, deep-ocean discoveries, and cosmic scale facts with vivid real numbers": "NATURE & SPACE",
+    "nature & space": "NATURE & SPACE",
+    "brand & money trivia: surprising origin stories, clever business pivots, pricing quirks, and weird real-world economic facts": "BRAND & MONEY TRIVIA",
+    "brand & money trivia": "BRAND & MONEY TRIVIA",
+    "weird facts": "MIND-BENDING FACTS",
+    "brain glitches": "HUMAN PSYCHOLOGY",
+    "brand chaos": "BRAND & MONEY TRIVIA",
 }
 
 PILLAR_FOOTER_TAGS = {
-    "AI FRONTIER": "AI POWER MOVE",
-    "TREND RADAR": "TRENDING NOW",
-    "TECH TIPS & TRICKS": "TRY THIS TRICK",
-    "AI TOOLBOX": "AI POWER MOVE",
-    "VIRAL MEMES": "TOO RELATABLE",
-    "BRAIN GLITCHES": "MIND GLITCH",
-    "BRAND CHAOS": "BRAND CHAOS",
-    "WEIRD FACTS": "TRUE STORY",
-    "DIGITAL HACKS": "SMART SHORTCUT",
-    "GAMING LORE": "GAMING SECRET",
-    "MARKETING PSYCHOLOGY": "PSYCHOLOGY PLAY",
+    "MIND-BENDING FACTS": "TRUE FACT",
+    "HUMAN PSYCHOLOGY": "BRAIN QUIRK",
+    "HIDDEN HISTORY": "TRUE HISTORY",
+    "EVERYDAY SECRETS": "HIDDEN DETAIL",
+    "NATURE & SPACE": "WILD WORLD",
+    "BRAND & MONEY TRIVIA": "TRUE STORY",
 }
 
 PILLAR_FALLBACK_QUERIES = {
@@ -175,6 +157,19 @@ BANNED_SLOP_PHRASES = (
     "mind blown",
     "like a secret agent",
     "feel like a hacker",
+)
+
+BANNED_ENGAGEMENT_BAIT = (
+    "like if you agree",
+    "like this post",
+    "tag a friend",
+    "tag 3 friends",
+    "tag someone",
+    "comment yes",
+    "drop a heart",
+    "share this post",
+    "share if you agree",
+    "follow for more",
 )
 
 PRACTICAL_PILLARS = {"AI FRONTIER", "AI TOOLBOX", "TECH TIPS & TRICKS", "DIGITAL HACKS"}
@@ -780,18 +775,16 @@ def build_topic_prompt(
     spotlight_pillars = pick_preferred_pillars(recent_pillars)
     today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
     lines = [
-        f"Today's date is {today_str}. Pick ONE sharp, genuinely fascinating, high-save topic that smart people actually want to read, save, and send to a friend.",
-        "Zero stale 2020-2023 internet clichés, zero generic productivity platitudes, and zero forced stand-up comedy.",
-        "NEVER pick any overdone cliché such as: NPC streaming ('ice cream so good'), iPhone Back Tap, Google NotebookLM, Great Emu War, Pepsi navy, WoW Corrupted Blood, Cows Have Best Friends, Ctrl+Shift+T, Google Gravity, or Do a Barrel Roll.",
-        "Match the chosen category strictly:",
-        "- For AI FRONTIER (TOP PRIORITY): strongly favor practical, surprising, high-save stories, new features, or workflows involving Claude, Anthropic, Claude Skills, OpenAI, ChatGPT, or Gemini (give concrete feature names, workflows, or exact steps).",
-        "- For AI TOOLBOX, TECH TIPS & TRICKS, and DIGITAL HACKS: pick a specific, real, named tool, free website, or non-obvious OS/browser/app feature that readers can actually try today (NOT iPhone Back Tap or Ctrl+Shift+T).",
-        "- For BRAIN GLITCHES, MARKETING PSYCHOLOGY, BRAND CHAOS, WEIRD FACTS, GAMING LORE, VIRAL MEMES: pick a specific, lesser-known mechanism, real brand move/study, or concrete story with real names and numbers.",
-        "Top-priority category (strongly favor Claude, Anthropic, OpenAI, ChatGPT, Gemini, and Claude Skills):",
+        f"Today's date is {today_str}. Pick ONE genuinely fascinating, 100% real, verifiable INTERESTING FACT optimized for high organic reach on Facebook.",
+        "Facebook reach strategy: prioritize 'wait, is that really true?' facts that trigger long dwell time, private Messenger/Story shares to friends and family, and thoughtful real-life comments.",
+        "NEVER pick overdone internet clichés such as: Great Emu War, Pepsi navy, WoW Corrupted Blood, Cows Have Best Friends, honey never spoils, octopuses have three hearts, bananas are berries, sharks are older than trees, Cleopatra/pyramids, or Oxford University/Aztecs.",
+        "Do NOT pick software/AI product release news (like ChatGPT/OpenAI/Claude updates) — keep Facebook focused on universal, timeless, conversation-sparking interesting facts anyone can enjoy and share.",
+        "Every fact MUST have real, verifiable specifics (exact names, places, years, species, studies, or concrete numbers).",
+        "Top-priority category:",
     ]
     for pref in TOP_PRIORITY_PILLARS:
         lines.append(f"- [TOP PRIORITY] {pref}")
-    lines.append("High-priority categories (favor these next most often):")
+    lines.append("High-priority categories:")
     for pref in HIGH_PRIORITY_PILLARS:
         if pref not in TOP_PRIORITY_PILLARS:
             lines.append(f"- [HIGH PRIORITY] {pref}")
@@ -800,25 +793,21 @@ def build_topic_prompt(
         if pref not in HIGH_PRIORITY_PILLARS:
             lines.append(f"- {pref}")
     lines.append(
-        "Today's fun spotlight categories (pick one of these for variety, leaning toward TOP PRIORITY / HIGH PRIORITY): "
+        "Today's spotlight categories (pick one of these for variety): "
         + "; ".join(spotlight_pillars)
     )
-    if live_signals:
-        lines.append("Live trending stories & launches from right now (strongly prefer fresh Claude/Anthropic/OpenAI/ChatGPT/Gemini items or matching spotlight items and put the https:// URL in source_urls):")
-        for sig in live_signals[:18]:
-            lines.append(f"- [{sig.get('source', 'Live')}] {sig.get('title', '')} ({sig.get('url', '')})")
     if recent_pillars:
-        lines.append("Avoid repeating these recently used categories: " + ", ".join(recent_pillars[-4:]))
+        lines.append("Avoid repeating these recently used categories: " + ", ".join(recent_pillars[-3:]))
     lines.extend([
         "Do not repeat any previously used title.",
-        "Set content_pillar to the exact category name you chose (e.g. 'AI FRONTIER', 'TREND RADAR', 'TECH TIPS & TRICKS', 'AI TOOLBOX', 'VIRAL MEMES', 'BRAIN GLITCHES', 'BRAND CHAOS', 'WEIRD FACTS', 'DIGITAL HACKS', 'GAMING LORE', or 'MARKETING PSYCHOLOGY').",
+        "Set content_pillar to the exact category name you chose (e.g. 'MIND-BENDING FACTS', 'HUMAN PSYCHOLOGY', 'HIDDEN HISTORY', 'EVERYDAY SECRETS', 'NATURE & SPACE', or 'BRAND & MONEY TRIVIA').",
         "Return ONLY a JSON object with keys: content_pillar, title, why_now, key_takeaways, suggested_angle, hook, image_search_query, featured_person, brand_name, brand_domain, source_urls.",
-        "featured_person: full name of the relevant CEO, founder, or public figure featured in the story (e.g. 'Dario Amodei', 'Sam Altman', 'Sundar Pichai', 'Jensen Huang'), or '' if no specific person applies.",
-        "brand_name: primary company, model, or product featured (e.g. 'Claude', 'Anthropic', 'OpenAI', 'ChatGPT', 'Gemini', 'NVIDIA'), or '' if none.",
-        "brand_domain: official website domain of that brand/tool (e.g. 'claude.ai', 'openai.com', 'gemini.google.com'), or '' if none.",
-        "key_takeaways must be a list of 2 to 4 concrete, specific steps, facts, mechanisms, or twists with real names/numbers.",
-        "hook must be a sharp, scroll-stopping opening line under 13 words with no fluff.",
-        "image_search_query must be 2 to 4 concrete visual keywords describing the physical subject to photograph (examples: 'smartphone screen dark', 'neon gaming controller', 'robot hand keyboard', 'shopping cart neon', 'vintage arcade neon'). Avoid event names, acronyms, or abstract words.",
+        "featured_person: leave as '' unless the fact is specifically about one famous historical or public figure.",
+        "brand_name: leave as '' unless the fact is specifically about one well-known brand.",
+        "brand_domain: leave as '' unless brand_name is set.",
+        "key_takeaways must be a list of 2 to 4 concrete, verifiable facts, numbers, dates, or mechanisms.",
+        "hook must be a curiosity-gap opening line (6-11 words, no trailing period) that makes Facebook scrollers stop immediately.",
+        "image_search_query must be 2 to 3 concrete visual nouns for clean stock photography (examples: 'honeycomb bees macro', 'deep ocean jellyfish', 'ancient roman cobblestones', 'vintage pocket watch', 'coffee beans roasted'). Avoid abstract concepts, people speaking, or event names.",
         "source_urls must be a list of https:// URLs (or an empty list [] if none).",
     ])
     if history_titles:
@@ -944,23 +933,25 @@ def select_topic(
 
 def build_prompt(topic: dict, retry_reason: str | None = None) -> str:
     payload: dict[str, Any] = {
-        "task": "Turn this topic into a sharp, genuinely interesting, high-save single-poster Facebook post (NO carousel slides).",
+        "task": "Turn this interesting fact into a high-reach single-poster Facebook post (NO carousel slides) engineered for dwell time, private Messenger/Story shares, and genuine comment conversation.",
         "source_topic": topic,
-        "audience": "curious, tech-savvy readers on Facebook who save genuinely useful tools, clever tricks, real psychology insights, and fresh stories — and scroll past clickbait fluff",
+        "audience": "curious everyday Facebook readers who stop for surprising real-world facts, forward them to friends/family in Messenger, and love sharing personal reactions in the comments",
         "content_preferences": CONTENT_PREFERENCES,
-        "voice": "smart, sharp, natural, crisp, and subtly witty — like a top tech/AI/psychology creator talking to a smart friend; zero cringe jokes, zero BuzzFeed filler, zero corporate jargon",
+        "voice": "clear, conversational, vivid, and smart — like a great storyteller sharing a verified fact over coffee; zero cringe hype, zero corporate jargon, zero clickbait lies",
         "requirements": [
-            "WRITE WITH SUBSTANCE AND SHARP SPECIFICITY! Never use cringe AI clichés or filler like 'fever dream', 'absolute caveman', 'peak laziness', 'simulation is broken', 'final boss', 'aliens fly', 'game-changer', 'buckle up', 'mind-blowing', 'welcome to the', 'thank me later', 'like a secret agent', or 'feel like a hacker'.",
-            "SINGLE POSTER ONLY: Do NOT reference slides, carousels, or 'swipe left/right'. All information belongs in one punchy editorial poster and its Facebook caption.",
-            "CONCRETE SPECIFICITY RULE: NEVER write vague teasers like 'this free tool', 'a hidden website', or 'basic psychological loops'. ALWAYS name the exact tool, website URL, setting/menu path, brand, study, or concrete numbers right in the Facebook body.",
-            "If the topic is in AI FRONTIER, AI TOOLBOX, TECH TIPS & TRICKS, or DIGITAL HACKS: body MUST give the exact tool/feature name (e.g. Claude, Claude Skills, ChatGPT, Gemini, etc.) plus concrete steps or workflow details so readers can try it immediately.",
-            "For story/trend/psychology/brand topics: hook = sharp curiosity headline, body = concrete setup (exact names/numbers/what happened) + the non-obvious mechanism or twist + crisp takeaway.",
-            "facebook.hook: 6-11 sharp, scroll-stopping words with NO trailing period.",
+            "FACEBOOK REACH OPTIMIZATION (Andromeda): Write to maximize (1) dwell time via a sharp curiosity-gap hook and scannable 3-paragraph payoff, (2) private shares via verifiable surprising specifics, and (3) meaningful comment conversations via a relatable open-ended question.",
+            "NO ENGAGEMENT BAIT (algorithm penalty): NEVER write 'Like if you agree', 'Tag a friend', 'Comment YES', 'Share this post', 'Drop a heart', or 'Follow for more'.",
+            "NO OUTBOUND LINKS (algorithm penalty): NEVER include any URL, website address, or 'https://' inside facebook.hook, facebook.body, or facebook.cta.",
+            "NO AI SLOP: Never use 'fever dream', 'game-changer', 'buckle up', 'mind-blowing', 'welcome to the', 'thank me later', or 'feel like a hacker'.",
+            "SINGLE POSTER ONLY: Do NOT reference slides, carousels, or swiping.",
+            "CONCRETE SPECIFICITY: Include real names, dates, places, studies, or exact numbers so readers immediately trust and share the fact.",
+            "facebook.hook: 6-10 punchy curiosity-gap words with NO trailing period (this renders big on the 1080x1350 poster).",
             "facebook.highlight: 2-4 exact consecutive words from facebook.hook to highlight in the accent color.",
-            "facebook.body: 3 tight, concrete, easy-to-scan paragraphs separated by \\n\\n (total 300 to 620 characters) packed with real specifics (exact names, steps, or numbers).",
-            "facebook.cta: one sharp, natural question readers actually reply to on Facebook. Include 3-5 relevant hashtags.",
-            "Include 'image_search_query' under facebook: 2-4 concrete visual nouns for the physical subject to photograph (e.g. 'smartphone screen dark', 'neon gaming controller', 'podcast microphone neon'). Never use acronyms or event titles alone.",
-            "Include 'cover_image_prompt' under facebook: a vivid cinematic editorial photo prompt representing the story with no text or watermarks.",
+            "facebook.body: 3 tight, vivid, easy-to-scan paragraphs separated by \\n\\n (total 300 to 560 characters): paragraph 1 = the surprising core fact with real specifics, paragraph 2 = how/why it actually works or happened, paragraph 3 = the memorable real-world twist.",
+            "facebook.cta: one natural, relatable, open-ended question that invites readers to share their own experience or opinion in the comments.",
+            "facebook.hashtags: 2 to 3 clean, relevant hashtags (no hashtag stuffing).",
+            "facebook.image_search_query: 2 to 3 concrete visual nouns for clean stock photography (e.g. 'honeycomb bees macro', 'deep ocean jellyfish', 'vintage compass map'). Never use abstract words or 'person speaking'.",
+            "facebook.cover_image_prompt: vivid editorial photograph representing the physical subject with no text or watermarks.",
             "Return valid JSON only with key 'facebook' containing keys: hook, highlight, body, cta, hashtags, image_search_query, cover_image_prompt.",
         ],
         "output_schema": {
@@ -1342,7 +1333,7 @@ def validate_content(content: dict[str, Any]) -> dict[str, Any]:
         "hook": clean_text(facebook.get("hook"), "facebook.hook"),
         "body": clean_text(facebook.get("body"), "facebook.body"),
         "cta": clean_text(facebook.get("cta"), "facebook.cta"),
-        "hashtags": normalize_hashtags(facebook.get("hashtags")),
+        "hashtags": normalize_hashtags(facebook.get("hashtags"))[:3],
     }
     fb_highlight = facebook.get("highlight")
     if isinstance(fb_highlight, str) and fb_highlight.strip():
@@ -1362,6 +1353,15 @@ def validate_content(content: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(
                 f"Generated copy contains banned AI-slop phrase '{phrase}'. Rewrite naturally with concrete specifics."
             )
+    for bait in BANNED_ENGAGEMENT_BAIT:
+        if re.search(rf"(?<![a-z0-9]){re.escape(bait)}(?![a-z0-9])", combined_copy):
+            raise ValueError(
+                f"Generated copy contains engagement-bait phrase '{bait}' which Facebook demotes. Ask a genuine open-ended question instead."
+            )
+    if re.search(r"https?://|\bwww\.", combined_copy):
+        raise ValueError(
+            "Generated Facebook caption contains an outbound URL which reduces organic reach. Remove links from hook, body, and cta."
+        )
 
     return {"facebook": normalized_fb}
 
@@ -3215,17 +3215,16 @@ def main() -> int:
 
         fb_used_titles, _, _ = collect_used_topics(history, ledger)
         fb_used_urls = collect_used_urls(history, ledger)
-        mirrored_entry, ig_history = resolve_instagram_mirror_entry(
-            fb_used_titles, fb_used_urls, force_mirror=force_mirror
-        )
+        if force_mirror:
+            mirrored_entry, _ = resolve_instagram_mirror_entry(
+                fb_used_titles, fb_used_urls, force_mirror=True
+            )
 
         if mirrored_entry is not None:
             print(f"Mirroring Instagram topic: {mirrored_entry['topic_title']}")
             topic = enrich_mirrored_topic(mirrored_entry, api_key, model)
         else:
-            combined_history = history + ig_history
-            live_signals = fetch_live_trend_signals()
-            topic = select_topic(combined_history, api_key, model, ledger=ledger, live_signals=live_signals)
+            topic = select_topic(history, api_key, model, ledger=ledger, live_signals=None)
 
         content = request_gemini(api_key, model, topic)
         model_used = model
