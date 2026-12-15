@@ -917,7 +917,12 @@ def select_topic(
             live_signals=fresh_signals,
         )
         try:
-            topic = _post_gemini(api_key, model, prompt, use_search_grounding=True)
+            topic = _post_gemini(
+                api_key,
+                model,
+                prompt,
+                use_search_grounding=bool(fresh_signals),
+            )
             return _validate_topic(topic, used, used_urls=used_urls)
         except ValueError as exc:
             last_error = exc
@@ -1119,7 +1124,7 @@ def _post_gemini_once(
     prompt_text: str,
     *,
     use_search_grounding: bool = False,
-    max_attempts: int = 4,
+    max_attempts: int = 3,
 ) -> dict[str, Any]:
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -1147,7 +1152,7 @@ def _post_gemini_once(
     result = None
     for attempt in range(1, max_attempts + 1):
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=45) as response:
                 result = json.loads(response.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as exc:
