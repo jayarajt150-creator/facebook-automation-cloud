@@ -955,7 +955,7 @@ def build_prompt(topic: dict, retry_reason: str | None = None) -> str:
             "facebook.body: 3 tight, vivid, easy-to-scan paragraphs separated by \\n\\n (total 300 to 560 characters): paragraph 1 = the surprising core fact with real specifics, paragraph 2 = how/why it actually works or happened, paragraph 3 = the memorable real-world twist.",
             "facebook.cta: one natural, relatable, open-ended question that invites readers to share their own experience or opinion in the comments.",
             "facebook.hashtags: 2 to 3 clean, relevant hashtags (no hashtag stuffing).",
-            "facebook.image_search_query: 2 to 3 concrete visual nouns for clean stock photography (e.g. 'honeycomb bees macro', 'deep ocean jellyfish', 'vintage compass map'). Never use abstract words or 'person speaking'.",
+            "facebook.image_search_query: 2 to 3 concrete visual nouns for vivid, well-lit, colorful stock photography (e.g. 'bioluminescent jellyfish glowing', 'honeycomb golden bees', 'aurora borealis night sky', 'vintage brass compass'). NEVER use 'dark portrait', 'black and white', 'shadow', 'silhouette', 'moody', or 'person speaking'.",
             "facebook.cover_image_prompt: vivid editorial photograph representing the physical subject with no text or watermarks.",
             "Return valid JSON only with key 'facebook' containing keys: hook, highlight, body, cta, hashtags, image_search_query, cover_image_prompt.",
         ],
@@ -1513,6 +1513,23 @@ def _clean_photo_query(query: str) -> str:
     return " ".join((filtered or words)[:4])
 
 
+def _is_usable_editorial_photo(img: Image.Image) -> bool:
+    """Reject pitch-black void photos and gloomy low-key monochrome portraits."""
+    sample = img.convert("RGB").resize((64, 64))
+    pixels = list(sample.getdata())
+    if not pixels:
+        return False
+    top_pixels = pixels[: int(len(pixels) * 0.6)]
+    top_luma = sum(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in top_pixels) / len(top_pixels)
+    if top_luma < 32.0:
+        return False
+    all_luma = sum(0.299 * r + 0.587 * g + 0.114 * b for r, g, b in pixels) / len(pixels)
+    mean_spread = sum(max(r, g, b) - min(r, g, b) for r, g, b in pixels) / len(pixels)
+    if mean_spread < 7.5 and all_luma < 88.0:
+        return False
+    return True
+
+
 def fetch_unsplash_image(query: str) -> Image.Image | None:
     """Fetch a studio-grade portrait photograph from Unsplash when UNSPLASH_ACCESS_KEY is configured."""
     api_key = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
@@ -1552,9 +1569,9 @@ def fetch_unsplash_image(query: str) -> Image.Image | None:
             if ok:
                 scored.append((score, src))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        for _score, src in scored[:4]:
+        for _score, src in scored[:6]:
             img = _download_photo_url(src)
-            if img is not None:
+            if img is not None and _is_usable_editorial_photo(img):
                 print(f"Fetched real background photo from Unsplash for query: {query!r}")
                 return img
     except Exception as exc:
@@ -1594,9 +1611,9 @@ def fetch_pixabay_image(query: str) -> Image.Image | None:
             if ok:
                 scored.append((score, src))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        for _score, src in scored[:4]:
+        for _score, src in scored[:6]:
             img = _download_photo_url(src)
-            if img is not None:
+            if img is not None and _is_usable_editorial_photo(img):
                 print(f"Fetched real background photo from Pixabay for query: {query!r}")
                 return img
     except Exception as exc:
@@ -1629,9 +1646,9 @@ def fetch_pexels_image(query: str) -> Image.Image | None:
             if ok:
                 scored.append((score, src))
         scored.sort(key=lambda pair: pair[0], reverse=True)
-        for _score, src in scored[:4]:
+        for _score, src in scored[:6]:
             img = _download_photo_url(src)
-            if img is not None:
+            if img is not None and _is_usable_editorial_photo(img):
                 print(f"Fetched real background photo from Pexels for query: {query!r}")
                 return img
     except Exception as exc:
@@ -1753,7 +1770,7 @@ def fetch_openverse_image(query: str) -> Image.Image | None:
         scored.sort(key=lambda pair: pair[0], reverse=True)
         for _score, img_url in scored[:6]:
             img = _download_photo_url(img_url)
-            if img is not None:
+            if img is not None and _is_usable_editorial_photo(img):
                 print(f"Fetched real background photo from Openverse for query: {query!r}")
                 return img
     except Exception as exc:
@@ -2957,7 +2974,170 @@ def demo_content(topic: dict) -> dict[str, Any]:
     }
 
 
-render_facebook_poster = render_linkedin_poster
+def render_facebook_poster(
+    headline: str,
+    body: str,
+    topic_title: str,
+    output: Path,
+    pillar: str = "",
+    cover_image: Image.Image | None = None,
+    highlight: str | None = None,
+    theme: dict[str, Any] | None = None,
+    brand_logo: Image.Image | None = None,
+    brand_badge_bg: tuple[int, int, int] = (255, 255, 255),
+    portrait_stage: bool = False,
+) -> None:
+    """Render a clean 2-zone editorial Facebook poster (top hero photo + bottom crisp copy)."""
+    theme = theme or get_theme(topic_title)
+    bg_rgb = theme["bg_rgb"]
+    accent_rgb = theme["accent_rgb"]
+    hero_h = 720
+    image = Image.new("RGB", (WIDTH, HEIGHT), bg_rgb)
+
+    if cover_image is not None:
+        hero = _grade_editorial_photo(
+            _fit_cover_image(
+                cover_image,
+                WIDTH,
+                hero_h,
+                top_bias=0.12 if portrait_stage else 0.25,
+            )
+        )
+        image.paste(hero, (0, 0))
+    else:
+        base = Image.new("RGBA", (WIDTH, hero_h), bg_rgb + (255,))
+        glow = Image.new("RGBA", (WIDTH, hero_h), (0, 0, 0, 0))
+        gdraw = ImageDraw.Draw(glow)
+        gdraw.ellipse((WIDTH // 2 - 420, -100, WIDTH // 2 + 420, 520), fill=accent_rgb + (90,))
+        gdraw.ellipse((-120, 180, 480, 680), fill=theme["secondary_rgb"] + (65,))
+        glow = glow.filter(ImageFilter.GaussianBlur(radius=120))
+        image.paste(Image.alpha_composite(base, glow).convert("RGB"), (0, 0))
+
+    # Smooth transition gradient from hero photo into solid dark editorial copy zone
+    fade = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    fdraw = ImageDraw.Draw(fade)
+    # Subtle top scrim only behind the pillar badge
+    for y in range(150):
+        t = 1.0 - (y / 150.0)
+        fdraw.line((0, y, WIDTH, y), fill=(0, 0, 0, int(115 * (t ** 1.5))))
+    fade_start = 480
+    for y in range(fade_start, hero_h):
+        t = (y - fade_start) / float(hero_h - fade_start)
+        fdraw.line((0, y, WIDTH, y), fill=bg_rgb + (int(255 * (t ** 1.6)),))
+    image = Image.alpha_composite(image.convert("RGBA"), fade).convert("RGB")
+
+    if brand_logo is not None:
+        _paste_brand_logo_medallion(
+            image, brand_logo, center=(WIDTH - 135, 130), diameter=156, badge_bg=brand_badge_bg
+        )
+
+    # Top-left clean pillar badge pill
+    badge_text = format_category_badge(pillar, fallback="INTERESTING FACTS")
+    badge_font = font(21, bold=True)
+    tmp_draw = ImageDraw.Draw(image)
+    tb = tmp_draw.textbbox((0, 0), badge_text, font=badge_font)
+    pill_w = (tb[2] - tb[0]) + 56
+    pill_h = 46
+    pill_box = (64, 48, 64 + pill_w, 48 + pill_h)
+    _paste_glass_card(
+        image,
+        pill_box,
+        radius=23,
+        fill_rgba=(12, 14, 20, 195),
+        outline_rgba=accent_rgb + (180,),
+        outline_width=2,
+    )
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((84, 65, 96, 77), fill=theme["accent"])
+    draw.text((106, 59), badge_text, font=badge_font, fill="#FFFFFF")
+
+    # Editorial headline in the clean lower zone (never covering the photo's focal subject)
+    headline_text = _clean_display_headline(headline)
+    word_count = len(headline_text.split())
+    base_size = 62 if word_count <= 8 else (54 if word_count <= 12 else 46)
+    headline_font = font(base_size, bold=True, condensed=True)
+    headline_max_w = WIDTH - 136
+    for size in range(base_size, 39, -2):
+        candidate_font = font(size, bold=True, condensed=True)
+        lines = wrap_by_pixels(draw, headline_text.upper(), candidate_font, headline_max_w)
+        headline_font = candidate_font
+        if len(lines) <= 3:
+            break
+
+    headline_y = 668
+    draw.rounded_rectangle((68, headline_y - 26, 152, headline_y - 19), radius=4, fill=theme["accent"])
+    y = draw_highlighted_headline(
+        draw,
+        headline_text,
+        highlight,
+        y_start=headline_y,
+        max_width=headline_max_w,
+        selected_font=headline_font,
+        normal_fill=theme["title"],
+        accent_fill=theme["accent"],
+        centered=False,
+        x_left=68,
+        line_gap=10,
+        max_lines=3,
+    )
+
+    # Keep poster copy punchy (first 2 paragraphs max; full 3-paragraph story + CTA is in the caption)
+    raw_paras = [p.strip() for p in re.split(r"\n+", body.strip()) if p.strip()]
+    poster_body = "\n\n".join(raw_paras[:2]) if len(raw_paras) > 2 else body.strip()
+
+    body_top = max(y + 26, 865)
+    footer_line_y = 1252
+    available_h = max(80, (footer_line_y - 28) - body_top)
+
+    body_font = font(28)
+    body_line_gap = 14
+    body_para_gap = 20
+    max_lines: int | None = None
+    for size, lg, pg in (
+        (30, 15, 22),
+        (28, 14, 20),
+        (26, 13, 18),
+        (24, 12, 16),
+        (22, 11, 14),
+    ):
+        candidate_font = font(size)
+        paragraphs = wrap_paragraphs(draw, poster_body, candidate_font, WIDTH - 136)
+        height_needed = measure_paragraphs_height(paragraphs, candidate_font, lg, pg)
+        body_font, body_line_gap, body_para_gap = candidate_font, lg, pg
+        if height_needed <= available_h:
+            break
+    else:
+        bbox = body_font.getbbox("Ag")
+        line_h = bbox[3] - bbox[1] + body_line_gap
+        max_lines = max(1, int(available_h / line_h))
+
+    draw_wrapped(
+        draw,
+        poster_body,
+        (68, body_top),
+        body_font,
+        theme["body"],
+        max_width=WIDTH - 136,
+        line_gap=body_line_gap,
+        paragraph_gap=body_para_gap,
+        max_lines=max_lines,
+        end_on_sentence=True,
+        max_y=footer_line_y - 26,
+    )
+
+    # Clean minimal editorial footer
+    brand_footer = (os.getenv("POSTER_BRAND_TEXT", "").strip() or "JAYWORKS · DAILY FACTS").upper()
+    draw.line((68, footer_line_y, WIDTH - 68, footer_line_y), fill=(255, 255, 255), width=1)
+    # Darken the hairline subtly by overdrawing with muted theme outline
+    draw.line((68, footer_line_y, WIDTH - 68, footer_line_y), fill=theme["outline"], width=2)
+    footer_font = font(20, bold=True)
+    draw.text((68, footer_line_y + 26), brand_footer, font=footer_font, fill=theme["muted"])
+    cue_text = "READ MORE IN CAPTION"
+    cue_box = draw.textbbox((0, 0), cue_text, font=footer_font)
+    draw.text((WIDTH - 68 - (cue_box[2] - cue_box[0]), footer_line_y + 26), cue_text, font=footer_font, fill=theme["accent"])
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    image.save(output, format="PNG", optimize=True)
 
 
 def _parse_iso_datetime(value: Any) -> datetime | None:

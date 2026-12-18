@@ -212,6 +212,16 @@ class TestGenerateContent(unittest.TestCase):
         self.assertTrue(ok_good)
         self.assertGreaterEqual(score_good, 2)
 
+    def test_editorial_photo_quality_filter_rejects_dark_void_and_dark_bw(self) -> None:
+        pitch_black = Image.new("RGB", (400, 400), color=(8, 8, 8))
+        self.assertFalse(gc._is_usable_editorial_photo(pitch_black))
+
+        gloomy_bw = Image.new("RGB", (400, 400), color=(55, 55, 55))
+        self.assertFalse(gc._is_usable_editorial_photo(gloomy_bw))
+
+        vivid_photo = Image.new("RGB", (400, 400), color=(45, 130, 195))
+        self.assertTrue(gc._is_usable_editorial_photo(vivid_photo))
+
     def test_fetch_person_portrait_accepts_390x520_wikipedia_portrait(self) -> None:
         import io
 
