@@ -51,42 +51,40 @@ def ist_now() -> datetime:
     return datetime.now(IST_TZ)
 
 CONTENT_PREFERENCES = [
-    "FRESH DISCOVERIES: Recent 2025-2026 scientific breakthroughs, space discoveries, deep-ocean findings, and new studies that just surprised researchers",
-    "MIND-BENDING FACTS: Surprising modern facts about the human body, physics, and current science that make people stop scrolling and send to a friend",
-    "HUMAN PSYCHOLOGY: Modern brain quirks, cognitive illusions, and recent behavioural studies people immediately recognize in their daily lives",
-    "NATURE & SPACE: Recent wildlife discoveries, James Webb and NASA space revelations, and jaw-dropping natural phenomena with vivid real numbers",
-    "EVERYDAY SECRETS: Clever modern design details in today's technology, airports, cities, food, and everyday objects people walk past daily",
-    "MODERN WORLD & MONEY: Surprising 2020s economic quirks, modern consumer psychology, and clever contemporary business facts",
+    "EVERYDAY COMEDY: Relatable, laugh-out-loud truths about modern daily life, adulthood, phones, sleep, and awkward social moments people instantly send to friends",
+    "WORKPLACE HUMOR: Hilarious office, WFH, corporate email, Monday morning, and coworker comedy that sparks instant laughs and comments",
+    "PET & ANIMAL CHAOS: Funny, relatable pet behaviors — dramatic cats, guilty dogs, and chaotic animals acting like unpaid roommates",
+    "MODERN LIFE FAILS: Absurd everyday situations with online shopping, food delivery, gym plans vs reality, alarms, and weekend expectations",
+    "UNHINGED SHOWER THOUGHTS: Clever, genuinely funny observations about everyday logic that make readers laugh and say 'why is this so accurate?'",
+    "FRIEND & FAMILY BANTER: Wholesome, hilarious truths about best friends, family WhatsApp groups, road trips, and group dinner plans",
 ]
 
 TOP_PRIORITY_PILLARS = CONTENT_PREFERENCES[:2]
 HIGH_PRIORITY_PILLARS = CONTENT_PREFERENCES[:4]
 
 PILLAR_BADGE_LABELS = {
-    "fresh discoveries: recent 2025-2026 scientific breakthroughs, space discoveries, deep-ocean findings, and new studies that just surprised researchers": "FRESH DISCOVERIES",
-    "fresh discoveries": "FRESH DISCOVERIES",
-    "mind-bending facts: surprising modern facts about the human body, physics, and current science that make people stop scrolling and send to a friend": "MIND-BENDING FACTS",
-    "mind-bending facts": "MIND-BENDING FACTS",
-    "human psychology: modern brain quirks, cognitive illusions, and recent behavioural studies people immediately recognize in their daily lives": "HUMAN PSYCHOLOGY",
-    "human psychology": "HUMAN PSYCHOLOGY",
-    "nature & space: recent wildlife discoveries, james webb and nasa space revelations, and jaw-dropping natural phenomena with vivid real numbers": "NATURE & SPACE",
-    "nature & space": "NATURE & SPACE",
-    "everyday secrets: clever modern design details in today's technology, airports, cities, food, and everyday objects people walk past daily": "EVERYDAY SECRETS",
-    "everyday secrets": "EVERYDAY SECRETS",
-    "modern world & money: surprising 2020s economic quirks, modern consumer psychology, and clever contemporary business facts": "MODERN WORLD & MONEY",
-    "modern world & money": "MODERN WORLD & MONEY",
-    "weird facts": "MIND-BENDING FACTS",
-    "brain glitches": "HUMAN PSYCHOLOGY",
-    "brand chaos": "MODERN WORLD & MONEY",
+    "everyday comedy: relatable, laugh-out-loud truths about modern daily life, adulthood, phones, sleep, and awkward social moments people instantly send to friends": "EVERYDAY COMEDY",
+    "everyday comedy": "EVERYDAY COMEDY",
+    "workplace humor: hilarious office, wfh, corporate email, monday morning, and coworker comedy that sparks instant laughs and comments": "WORKPLACE HUMOR",
+    "workplace humor": "WORKPLACE HUMOR",
+    "pet & animal chaos: funny, relatable pet behaviors — dramatic cats, guilty dogs, and chaotic animals acting like unpaid roommates": "PET & ANIMAL CHAOS",
+    "pet & animal chaos": "PET & ANIMAL CHAOS",
+    "modern life fails: absurd everyday situations with online shopping, food delivery, gym plans vs reality, alarms, and weekend expectations": "MODERN LIFE FAILS",
+    "modern life fails": "MODERN LIFE FAILS",
+    "unhinged shower thoughts: clever, genuinely funny observations about everyday logic that make readers laugh and say 'why is this so accurate?'": "UNHINGED SHOWER THOUGHTS",
+    "unhinged shower thoughts": "UNHINGED SHOWER THOUGHTS",
+    "friend & family banter: wholesome, hilarious truths about best friends, family whatsapp groups, road trips, and group dinner plans": "FRIEND & FAMILY BANTER",
+    "friend & family banter": "FRIEND & FAMILY BANTER",
+    "brand chaos": "EVERYDAY COMEDY",
 }
 
 PILLAR_FOOTER_TAGS = {
-    "FRESH DISCOVERIES": "NEW DISCOVERY",
-    "MIND-BENDING FACTS": "TRUE FACT",
-    "HUMAN PSYCHOLOGY": "BRAIN QUIRK",
-    "NATURE & SPACE": "WILD WORLD",
-    "EVERYDAY SECRETS": "HIDDEN DETAIL",
-    "MODERN WORLD & MONEY": "MODERN FACT",
+    "EVERYDAY COMEDY": "DAILY LAUGH",
+    "WORKPLACE HUMOR": "OFFICE LIFE",
+    "PET & ANIMAL CHAOS": "PET CHAOS",
+    "MODERN LIFE FAILS": "TOO REAL",
+    "UNHINGED SHOWER THOUGHTS": "SHOWER THOUGHT",
+    "FRIEND & FAMILY BANTER": "RELATABLE",
 }
 
 PILLAR_FALLBACK_QUERIES = {
@@ -769,21 +767,12 @@ def build_topic_prompt(
     spotlight_pillars = pick_preferred_pillars(recent_pillars)
     today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
     lines = [
-        f"Today's date is {today_str}. Pick ONE genuinely fascinating, 100% real, MODERN & RECENT INTERESTING FACT (from 2024-2026 discoveries, current-day science/space/nature/psychology, or modern everyday life) optimized for high organic reach on Facebook.",
-        "RECENCY REQUIREMENT (CRITICAL): NEVER pick old history trivia from the 1800s, 1900s, 1930s, 1950s, or decades-old textbook facts (no 1904 Olympics, no 1938 lawsuits/cookies, no 1990s/2000s classic psychology textbook anecdotes). Keep every fact FRESH, contemporary, and grounded in today's world or recent 2024-2026 studies and discoveries.",
-        "Facebook reach strategy: prioritize 'wait, they just discovered that?' or 'wait, is that really true today?' facts that trigger long dwell time, private Messenger/Story shares to friends and family, and thoughtful real-life comments.",
-        "NEVER pick overdone internet clichés such as: Great Emu War, Pepsi navy, WoW Corrupted Blood, Cows Have Best Friends, honey never spoils, octopuses have three hearts, bananas are berries, sharks are older than trees, Cleopatra/pyramids, or Oxford University/Aztecs.",
-        "Do NOT pick software/AI product release news (like ChatGPT/OpenAI/Claude updates) — keep Facebook focused on universal, conversation-sparking modern discoveries and real-world facts anyone can enjoy and share.",
-        "Every fact MUST have real, verifiable specifics (exact institutions, places, years, species, studies, or concrete numbers).",
+        f"Today's date is {today_str}. Pick ONE genuinely FUNNY, modern, laugh-out-loud relatable comedy premise for Facebook that makes everyday people laugh and immediately send it to a friend in Messenger.",
+        "STRICTLY FUNNY & MODERN: NEVER pick history trivia, 1900s/1970s facts, science lectures, space rocks, academic studies, or AI/software product news. Keep it 100% hilarious, sharp, relatable modern-day humor (like the funniest stand-up observation or viral relatable post).",
+        "Facebook reach strategy: prioritize 'omg that is literally me' comedy that drives instant laughs, private Messenger/Story shares, and funny personal stories in the comments.",
+        "NO CRINGE / NO CLICHÉS: Avoid overused cheesy dad jokes, minion-style puns, or stale internet clichés. Write fresh, witty, observational everyday humor with specific vivid details.",
         "Top-priority categories:",
     ]
-    if live_signals:
-        lines.append("TODAY'S LIVE SCIENCE, SPACE & DISCOVERY SIGNALS (STRONGLY PREFER picking the most surprising, shareable fact from this fresh list and include its exact URL in source_urls):")
-        for sig in live_signals[:12]:
-            src = sig.get("source", "News")
-            title_s = sig.get("title", "")
-            url_s = sig.get("url", "")
-            lines.append(f"- [{src}] {title_s} ({url_s})")
     for pref in TOP_PRIORITY_PILLARS:
         lines.append(f"- [TOP PRIORITY] {pref}")
     lines.append("High-priority categories:")
@@ -802,14 +791,14 @@ def build_topic_prompt(
         lines.append("Avoid repeating these recently used categories: " + ", ".join(recent_pillars[-3:]))
     lines.extend([
         "Do not repeat any previously used title.",
-        "Set content_pillar to the exact category name you chose (e.g. 'FRESH DISCOVERIES', 'MIND-BENDING FACTS', 'HUMAN PSYCHOLOGY', 'NATURE & SPACE', 'EVERYDAY SECRETS', or 'MODERN WORLD & MONEY').",
+        "Set content_pillar to the exact category name you chose (e.g. 'EVERYDAY COMEDY', 'WORKPLACE HUMOR', 'PET & ANIMAL CHAOS', 'MODERN LIFE FAILS', 'UNHINGED SHOWER THOUGHTS', or 'FRIEND & FAMILY BANTER').",
         "Return ONLY a JSON object with keys: content_pillar, title, why_now, key_takeaways, suggested_angle, hook, image_search_query, featured_person, brand_name, brand_domain, source_urls.",
-        "featured_person: leave as '' unless the fact is specifically about one famous historical or public figure.",
-        "brand_name: leave as '' unless the fact is specifically about one well-known brand.",
+        "featured_person: always leave as '' (empty string) for relatable comedy posts.",
+        "brand_name: always leave as '' unless the joke is specifically about one iconic everyday brand.",
         "brand_domain: leave as '' unless brand_name is set.",
-        "key_takeaways must be a list of 2 to 4 concrete, verifiable facts, numbers, dates, or mechanisms.",
-        "hook must be a curiosity-gap opening line (6-11 words, no trailing period) that makes Facebook scrollers stop immediately.",
-        "image_search_query must be 2 to 3 concrete visual nouns for clean stock photography (examples: 'honeycomb bees macro', 'deep ocean jellyfish', 'ancient roman cobblestones', 'vintage pocket watch', 'coffee beans roasted'). Avoid abstract concepts, people speaking, or event names.",
+        "key_takeaways must be a list of 2 to 3 hilarious, hyper-specific relatable punchlines or comedic beats.",
+        "hook must be a punchy, funny opening line (6-10 words, no trailing period) that makes Facebook scrollers laugh and stop immediately.",
+        "image_search_query must be 2 to 3 concrete visual nouns for expressive, bright, colorful stock photography matching the funny scene (examples: 'shocked funny cat', 'tired office worker coffee', 'guilty dog couch', 'alarm clock morning bed', 'messy desk laptop'). Never use 'dark portrait', 'black and white', 'shadow', or abstract words.",
         "source_urls must be a list of https:// URLs (or an empty list [] if none).",
     ])
     if history_titles:
@@ -940,24 +929,24 @@ def select_topic(
 
 def build_prompt(topic: dict, retry_reason: str | None = None) -> str:
     payload: dict[str, Any] = {
-        "task": "Turn this interesting fact into a high-reach single-poster Facebook post (NO carousel slides) engineered for dwell time, private Messenger/Story shares, and genuine comment conversation.",
+        "task": "Turn this funny premise into a high-reach single-poster Facebook comedy post (NO carousel slides) engineered for instant laughs, private Messenger/Story shares, and hilarious comment threads.",
         "source_topic": topic,
-        "audience": "curious everyday Facebook readers who stop for surprising real-world facts, forward them to friends/family in Messenger, and love sharing personal reactions in the comments",
+        "audience": "everyday Facebook readers who love sharp, relatable modern comedy they immediately forward to their friends, coworkers, or family group chat",
         "content_preferences": CONTENT_PREFERENCES,
-        "voice": "clear, conversational, vivid, and smart — like a great storyteller sharing a verified fact over coffee; zero cringe hype, zero corporate jargon, zero clickbait lies",
+        "voice": "sharp, witty, conversational, and genuinely funny — like a hilarious friend telling a dead-accurate story; zero cheesy dad-joke puns, zero corporate stiffness, zero AI clichés",
         "requirements": [
-            "FACEBOOK REACH OPTIMIZATION (Andromeda): Write to maximize (1) dwell time via a sharp curiosity-gap hook and scannable 3-paragraph payoff, (2) private shares via verifiable surprising specifics, and (3) meaningful comment conversations via a relatable open-ended question.",
+            "FACEBOOK REACH OPTIMIZATION (Andromeda): Write to maximize (1) dwell time via a punchy laugh-out-loud hook and crisp 2-3 paragraph comedic escalation, (2) private shares via hyper-relatable real-life details, and (3) funny comment conversations via a playful open-ended question.",
             "NO ENGAGEMENT BAIT (algorithm penalty): NEVER write 'Like if you agree', 'Tag a friend', 'Comment YES', 'Share this post', 'Drop a heart', or 'Follow for more'.",
             "NO OUTBOUND LINKS (algorithm penalty): NEVER include any URL, website address, or 'https://' inside facebook.hook, facebook.body, or facebook.cta.",
             "NO AI SLOP: Never use 'fever dream', 'game-changer', 'buckle up', 'mind-blowing', 'welcome to the', 'thank me later', or 'feel like a hacker'.",
             "SINGLE POSTER ONLY: Do NOT reference slides, carousels, or swiping.",
-            "CONCRETE SPECIFICITY: Include real names, dates, places, studies, or exact numbers so readers immediately trust and share the fact.",
-            "facebook.hook: 6-10 punchy curiosity-gap words with NO trailing period (this renders big on the 1080x1350 poster).",
+            "SHARP COMEDIC SPECIFICITY: Use vivid, ultra-specific modern everyday details (e.g., setting 7 alarms 3 minutes apart, pretending to read a Slack message, reheating the same mug of coffee three times) — never vague generic jokes.",
+            "facebook.hook: 6-10 punchy, hilarious words with NO trailing period (this renders big on the 1080x1350 poster).",
             "facebook.highlight: 2-4 exact consecutive words from facebook.hook to highlight in the accent color.",
-            "facebook.body: 3 tight, vivid, easy-to-scan paragraphs separated by \\n\\n (total 300 to 560 characters): paragraph 1 = the surprising core fact with real specifics, paragraph 2 = how/why it actually works or happened, paragraph 3 = the memorable real-world twist.",
-            "facebook.cta: one natural, relatable, open-ended question that invites readers to share their own experience or opinion in the comments.",
-            "facebook.hashtags: 2 to 3 clean, relevant hashtags (no hashtag stuffing).",
-            "facebook.image_search_query: 2 to 3 concrete visual nouns for vivid, well-lit, colorful stock photography (e.g. 'bioluminescent jellyfish glowing', 'honeycomb golden bees', 'aurora borealis night sky', 'vintage brass compass'). NEVER use 'dark portrait', 'black and white', 'shadow', 'silhouette', 'moody', or 'person speaking'.",
+            "facebook.body: 2 to 3 tight, punchy, laugh-out-loud paragraphs separated by \\n\\n (total 260 to 480 characters): paragraph 1 = the relatable setup, paragraph 2 = the absurdly accurate escalation, paragraph 3 = the killer punchline twist.",
+            "facebook.cta: one playful, relatable, open-ended question that makes readers jump into the comments with their own funny confession or story.",
+            "facebook.hashtags: 2 to 3 clean, relevant humor hashtags (no hashtag stuffing).",
+            "facebook.image_search_query: 2 to 3 concrete visual nouns for bright, expressive, colorful stock photography matching the joke (e.g. 'funny shocked cat', 'sleepy office worker coffee', 'guilty dog couch', 'alarm clock morning'). NEVER use 'dark portrait', 'black and white', 'shadow', 'silhouette', 'moody', or 'person speaking'.",
             "facebook.cover_image_prompt: vivid editorial photograph representing the physical subject with no text or watermarks.",
             "Return valid JSON only with key 'facebook' containing keys: hook, highlight, body, cta, hashtags, image_search_query, cover_image_prompt.",
         ],
@@ -3018,10 +3007,6 @@ def render_facebook_poster(
     # Smooth transition gradient from hero photo into solid dark editorial copy zone
     fade = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     fdraw = ImageDraw.Draw(fade)
-    # Subtle top scrim only behind the pillar badge
-    for y in range(150):
-        t = 1.0 - (y / 150.0)
-        fdraw.line((0, y, WIDTH, y), fill=(0, 0, 0, int(115 * (t ** 1.5))))
     fade_start = 480
     for y in range(fade_start, hero_h):
         t = (y - fade_start) / float(hero_h - fade_start)
@@ -3033,25 +3018,7 @@ def render_facebook_poster(
             image, brand_logo, center=(WIDTH - 135, 130), diameter=156, badge_bg=brand_badge_bg
         )
 
-    # Top-left clean pillar badge pill
-    badge_text = format_category_badge(pillar, fallback="INTERESTING FACTS")
-    badge_font = font(21, bold=True)
-    tmp_draw = ImageDraw.Draw(image)
-    tb = tmp_draw.textbbox((0, 0), badge_text, font=badge_font)
-    pill_w = (tb[2] - tb[0]) + 56
-    pill_h = 46
-    pill_box = (64, 48, 64 + pill_w, 48 + pill_h)
-    _paste_glass_card(
-        image,
-        pill_box,
-        radius=23,
-        fill_rgba=(12, 14, 20, 195),
-        outline_rgba=accent_rgb + (180,),
-        outline_width=2,
-    )
     draw = ImageDraw.Draw(image)
-    draw.ellipse((84, 65, 96, 77), fill=theme["accent"])
-    draw.text((106, 59), badge_text, font=badge_font, fill="#FFFFFF")
 
     # Editorial headline in the clean lower zone (never covering the photo's focal subject)
     headline_text = _clean_display_headline(headline)
@@ -3400,8 +3367,7 @@ def main() -> int:
             print(f"Mirroring Instagram topic: {mirrored_entry['topic_title']}")
             topic = enrich_mirrored_topic(mirrored_entry, api_key, model)
         else:
-            live_signals = fetch_live_trend_signals()
-            topic = select_topic(history, api_key, model, ledger=ledger, live_signals=live_signals)
+            topic = select_topic(history, api_key, model, ledger=ledger, live_signals=None)
 
         content = request_gemini(api_key, model, topic)
         model_used = model
