@@ -3086,8 +3086,8 @@ def render_facebook_poster(
     poster_body = "\n\n".join(raw_paras[:2]) if len(raw_paras) > 2 else body.strip()
 
     body_top = max(y + 26, 865)
-    footer_line_y = 1252
-    available_h = max(80, (footer_line_y - 28) - body_top)
+    body_bottom_y = 1280
+    available_h = max(80, body_bottom_y - body_top)
 
     body_font = font(28)
     body_line_gap = 14
@@ -3122,19 +3122,8 @@ def render_facebook_poster(
         paragraph_gap=body_para_gap,
         max_lines=max_lines,
         end_on_sentence=True,
-        max_y=footer_line_y - 26,
+        max_y=body_bottom_y,
     )
-
-    # Clean minimal editorial footer
-    brand_footer = (os.getenv("POSTER_BRAND_TEXT", "").strip() or "JAYWORKS · DAILY FACTS").upper()
-    draw.line((68, footer_line_y, WIDTH - 68, footer_line_y), fill=(255, 255, 255), width=1)
-    # Darken the hairline subtly by overdrawing with muted theme outline
-    draw.line((68, footer_line_y, WIDTH - 68, footer_line_y), fill=theme["outline"], width=2)
-    footer_font = font(20, bold=True)
-    draw.text((68, footer_line_y + 26), brand_footer, font=footer_font, fill=theme["muted"])
-    cue_text = "READ MORE IN CAPTION"
-    cue_box = draw.textbbox((0, 0), cue_text, font=footer_font)
-    draw.text((WIDTH - 68 - (cue_box[2] - cue_box[0]), footer_line_y + 26), cue_text, font=footer_font, fill=theme["accent"])
 
     output.parent.mkdir(parents=True, exist_ok=True)
     image.save(output, format="PNG", optimize=True)
