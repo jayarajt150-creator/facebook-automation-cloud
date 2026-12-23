@@ -724,7 +724,7 @@ def prioritize_ai_signals(
 
 
 def fetch_live_trend_signals(max_items: int = 18) -> list[dict[str, str]]:
-    """Fetch fresh real-world trend, launch, and AI signals without extra API keys."""
+    """Fetch fresh real-world science, space, nature, and psychology discovery signals."""
     collected: list[dict[str, str]] = []
     seen_titles: set[str] = set()
     pool_limit = max(max_items + 6, 24)
@@ -736,11 +736,6 @@ def fetch_live_trend_signals(max_items: int = 18) -> list[dict[str, str]]:
         seen_titles.add(norm)
         collected.append(entry)
 
-    for entry in fetch_hacker_news_signals(limit=6):
-        _add(entry)
-        if len(collected) >= pool_limit:
-            break
-
     for source_name, feed_url in LIVE_RSS_FEEDS:
         if len(collected) >= pool_limit:
             break
@@ -751,16 +746,18 @@ def fetch_live_trend_signals(max_items: int = 18) -> list[dict[str, str]]:
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 raw = resp.read(256 * 1024)
-            for entry in parse_rss_feed_items(raw, source_name, limit=3):
+            for entry in parse_rss_feed_items(raw, source_name, limit=4):
                 _add(entry)
                 if len(collected) >= pool_limit:
                     break
         except Exception:
             continue
 
-    prioritized = prioritize_ai_signals(collected, shuffle_tiers=True)[:max_items]
-    print(f"Fetched {len(prioritized)} live trend/tech signals.")
-    return prioritized
+    rng = random.SystemRandom()
+    rng.shuffle(collected)
+    selected = collected[:max_items]
+    print(f"Fetched {len(selected)} live science/discovery signals.")
+    return selected
 
 
 def build_topic_prompt(
@@ -3403,7 +3400,7 @@ def main() -> int:
             print(f"Mirroring Instagram topic: {mirrored_entry['topic_title']}")
             topic = enrich_mirrored_topic(mirrored_entry, api_key, model)
         else:
-            live_signals = fetch_live_signals()
+            live_signals = fetch_live_trend_signals()
             topic = select_topic(history, api_key, model, ledger=ledger, live_signals=live_signals)
 
         content = request_gemini(api_key, model, topic)
