@@ -51,42 +51,42 @@ def ist_now() -> datetime:
     return datetime.now(IST_TZ)
 
 CONTENT_PREFERENCES = [
-    "MIND-BENDING FACTS: Surprising, verifiable facts about science, the human body, physics, and everyday reality that make people stop scrolling and send to a friend",
-    "HUMAN PSYCHOLOGY: Counterintuitive brain quirks, cognitive illusions, memory tricks, and real behavioural studies people immediately recognize in themselves",
-    "HIDDEN HISTORY: Lesser-known true historical events, accidental inventions, strange old laws, and unbelievable real-world twists with exact dates and names",
-    "EVERYDAY SECRETS: Clever hidden design features in everyday objects, food, architecture, travel, and daily life that most people walk past for years",
-    "NATURE & SPACE: Jaw-dropping animal abilities, deep-ocean discoveries, and cosmic scale facts with vivid real numbers",
-    "BRAND & MONEY TRIVIA: Surprising origin stories, clever business pivots, pricing quirks, and weird real-world economic facts",
+    "FRESH DISCOVERIES: Recent 2025-2026 scientific breakthroughs, space discoveries, deep-ocean findings, and new studies that just surprised researchers",
+    "MIND-BENDING FACTS: Surprising modern facts about the human body, physics, and current science that make people stop scrolling and send to a friend",
+    "HUMAN PSYCHOLOGY: Modern brain quirks, cognitive illusions, and recent behavioural studies people immediately recognize in their daily lives",
+    "NATURE & SPACE: Recent wildlife discoveries, James Webb and NASA space revelations, and jaw-dropping natural phenomena with vivid real numbers",
+    "EVERYDAY SECRETS: Clever modern design details in today's technology, airports, cities, food, and everyday objects people walk past daily",
+    "MODERN WORLD & MONEY: Surprising 2020s economic quirks, modern consumer psychology, and clever contemporary business facts",
 ]
 
-TOP_PRIORITY_PILLARS = CONTENT_PREFERENCES[:1]
+TOP_PRIORITY_PILLARS = CONTENT_PREFERENCES[:2]
 HIGH_PRIORITY_PILLARS = CONTENT_PREFERENCES[:4]
 
 PILLAR_BADGE_LABELS = {
-    "mind-bending facts: surprising, verifiable facts about science, the human body, physics, and everyday reality that make people stop scrolling and send to a friend": "MIND-BENDING FACTS",
+    "fresh discoveries: recent 2025-2026 scientific breakthroughs, space discoveries, deep-ocean findings, and new studies that just surprised researchers": "FRESH DISCOVERIES",
+    "fresh discoveries": "FRESH DISCOVERIES",
+    "mind-bending facts: surprising modern facts about the human body, physics, and current science that make people stop scrolling and send to a friend": "MIND-BENDING FACTS",
     "mind-bending facts": "MIND-BENDING FACTS",
-    "human psychology: counterintuitive brain quirks, cognitive illusions, memory tricks, and real behavioural studies people immediately recognize in themselves": "HUMAN PSYCHOLOGY",
+    "human psychology: modern brain quirks, cognitive illusions, and recent behavioural studies people immediately recognize in their daily lives": "HUMAN PSYCHOLOGY",
     "human psychology": "HUMAN PSYCHOLOGY",
-    "hidden history: lesser-known true historical events, accidental inventions, strange old laws, and unbelievable real-world twists with exact dates and names": "HIDDEN HISTORY",
-    "hidden history": "HIDDEN HISTORY",
-    "everyday secrets: clever hidden design features in everyday objects, food, architecture, travel, and daily life that most people walk past for years": "EVERYDAY SECRETS",
-    "everyday secrets": "EVERYDAY SECRETS",
-    "nature & space: jaw-dropping animal abilities, deep-ocean discoveries, and cosmic scale facts with vivid real numbers": "NATURE & SPACE",
+    "nature & space: recent wildlife discoveries, james webb and nasa space revelations, and jaw-dropping natural phenomena with vivid real numbers": "NATURE & SPACE",
     "nature & space": "NATURE & SPACE",
-    "brand & money trivia: surprising origin stories, clever business pivots, pricing quirks, and weird real-world economic facts": "BRAND & MONEY TRIVIA",
-    "brand & money trivia": "BRAND & MONEY TRIVIA",
+    "everyday secrets: clever modern design details in today's technology, airports, cities, food, and everyday objects people walk past daily": "EVERYDAY SECRETS",
+    "everyday secrets": "EVERYDAY SECRETS",
+    "modern world & money: surprising 2020s economic quirks, modern consumer psychology, and clever contemporary business facts": "MODERN WORLD & MONEY",
+    "modern world & money": "MODERN WORLD & MONEY",
     "weird facts": "MIND-BENDING FACTS",
     "brain glitches": "HUMAN PSYCHOLOGY",
-    "brand chaos": "BRAND & MONEY TRIVIA",
+    "brand chaos": "MODERN WORLD & MONEY",
 }
 
 PILLAR_FOOTER_TAGS = {
+    "FRESH DISCOVERIES": "NEW DISCOVERY",
     "MIND-BENDING FACTS": "TRUE FACT",
     "HUMAN PSYCHOLOGY": "BRAIN QUIRK",
-    "HIDDEN HISTORY": "TRUE HISTORY",
-    "EVERYDAY SECRETS": "HIDDEN DETAIL",
     "NATURE & SPACE": "WILD WORLD",
-    "BRAND & MONEY TRIVIA": "TRUE STORY",
+    "EVERYDAY SECRETS": "HIDDEN DETAIL",
+    "MODERN WORLD & MONEY": "MODERN FACT",
 }
 
 PILLAR_FALLBACK_QUERIES = {
@@ -104,15 +104,12 @@ PILLAR_FALLBACK_QUERIES = {
 }
 
 LIVE_RSS_FEEDS = (
-    ("OpenAI News", "https://openai.com/news/rss.xml"),
-    ("Google AI Blog", "https://blog.google/technology/ai/rss/"),
-    ("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/"),
-    ("Google Trends IN", "https://trends.google.com/trending/rss?geo=IN"),
-    ("Google Trends US", "https://trends.google.com/trending/rss?geo=US"),
-    ("Product Hunt", "https://www.producthunt.com/feed"),
-    ("TechCrunch", "https://techcrunch.com/feed/"),
-    ("The Verge", "https://www.theverge.com/rss/index.xml"),
-    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
+    ("ScienceDaily Top", "https://www.sciencedaily.com/rss/top/science.xml"),
+    ("Live Science", "https://www.livescience.com/feeds/all"),
+    ("Phys.org Science", "https://phys.org/rss-feed/"),
+    ("NASA Breaking News", "https://www.nasa.gov/rss/dyn/breaking_news.rss"),
+    ("Smithsonian Smart News", "https://www.smithsonianmag.com/rss/smart-news/"),
+    ("Quanta Magazine", "https://api.quantamagazine.org/feed/"),
 )
 
 TOP_AI_KEYWORDS = (
@@ -775,13 +772,21 @@ def build_topic_prompt(
     spotlight_pillars = pick_preferred_pillars(recent_pillars)
     today_str = datetime.now(timezone.utc).strftime("%B %d, %Y")
     lines = [
-        f"Today's date is {today_str}. Pick ONE genuinely fascinating, 100% real, verifiable INTERESTING FACT optimized for high organic reach on Facebook.",
-        "Facebook reach strategy: prioritize 'wait, is that really true?' facts that trigger long dwell time, private Messenger/Story shares to friends and family, and thoughtful real-life comments.",
+        f"Today's date is {today_str}. Pick ONE genuinely fascinating, 100% real, MODERN & RECENT INTERESTING FACT (from 2024-2026 discoveries, current-day science/space/nature/psychology, or modern everyday life) optimized for high organic reach on Facebook.",
+        "RECENCY REQUIREMENT (CRITICAL): NEVER pick old history trivia from the 1800s, 1900s, 1930s, 1950s, or decades-old textbook facts (no 1904 Olympics, no 1938 lawsuits/cookies, no 1990s/2000s classic psychology textbook anecdotes). Keep every fact FRESH, contemporary, and grounded in today's world or recent 2024-2026 studies and discoveries.",
+        "Facebook reach strategy: prioritize 'wait, they just discovered that?' or 'wait, is that really true today?' facts that trigger long dwell time, private Messenger/Story shares to friends and family, and thoughtful real-life comments.",
         "NEVER pick overdone internet clichés such as: Great Emu War, Pepsi navy, WoW Corrupted Blood, Cows Have Best Friends, honey never spoils, octopuses have three hearts, bananas are berries, sharks are older than trees, Cleopatra/pyramids, or Oxford University/Aztecs.",
-        "Do NOT pick software/AI product release news (like ChatGPT/OpenAI/Claude updates) — keep Facebook focused on universal, timeless, conversation-sparking interesting facts anyone can enjoy and share.",
-        "Every fact MUST have real, verifiable specifics (exact names, places, years, species, studies, or concrete numbers).",
-        "Top-priority category:",
+        "Do NOT pick software/AI product release news (like ChatGPT/OpenAI/Claude updates) — keep Facebook focused on universal, conversation-sparking modern discoveries and real-world facts anyone can enjoy and share.",
+        "Every fact MUST have real, verifiable specifics (exact institutions, places, years, species, studies, or concrete numbers).",
+        "Top-priority categories:",
     ]
+    if live_signals:
+        lines.append("TODAY'S LIVE SCIENCE, SPACE & DISCOVERY SIGNALS (STRONGLY PREFER picking the most surprising, shareable fact from this fresh list and include its exact URL in source_urls):")
+        for sig in live_signals[:12]:
+            src = sig.get("source", "News")
+            title_s = sig.get("title", "")
+            url_s = sig.get("url", "")
+            lines.append(f"- [{src}] {title_s} ({url_s})")
     for pref in TOP_PRIORITY_PILLARS:
         lines.append(f"- [TOP PRIORITY] {pref}")
     lines.append("High-priority categories:")
@@ -800,7 +805,7 @@ def build_topic_prompt(
         lines.append("Avoid repeating these recently used categories: " + ", ".join(recent_pillars[-3:]))
     lines.extend([
         "Do not repeat any previously used title.",
-        "Set content_pillar to the exact category name you chose (e.g. 'MIND-BENDING FACTS', 'HUMAN PSYCHOLOGY', 'HIDDEN HISTORY', 'EVERYDAY SECRETS', 'NATURE & SPACE', or 'BRAND & MONEY TRIVIA').",
+        "Set content_pillar to the exact category name you chose (e.g. 'FRESH DISCOVERIES', 'MIND-BENDING FACTS', 'HUMAN PSYCHOLOGY', 'NATURE & SPACE', 'EVERYDAY SECRETS', or 'MODERN WORLD & MONEY').",
         "Return ONLY a JSON object with keys: content_pillar, title, why_now, key_takeaways, suggested_angle, hook, image_search_query, featured_person, brand_name, brand_domain, source_urls.",
         "featured_person: leave as '' unless the fact is specifically about one famous historical or public figure.",
         "brand_name: leave as '' unless the fact is specifically about one well-known brand.",
@@ -921,7 +926,7 @@ def select_topic(
                 api_key,
                 model,
                 prompt,
-                use_search_grounding=bool(fresh_signals),
+                use_search_grounding=False,
             )
             return _validate_topic(topic, used, used_urls=used_urls)
         except ValueError as exc:
@@ -3398,7 +3403,8 @@ def main() -> int:
             print(f"Mirroring Instagram topic: {mirrored_entry['topic_title']}")
             topic = enrich_mirrored_topic(mirrored_entry, api_key, model)
         else:
-            topic = select_topic(history, api_key, model, ledger=ledger, live_signals=None)
+            live_signals = fetch_live_signals()
+            topic = select_topic(history, api_key, model, ledger=ledger, live_signals=live_signals)
 
         content = request_gemini(api_key, model, topic)
         model_used = model
